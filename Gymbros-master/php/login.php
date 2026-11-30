@@ -84,10 +84,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && Security::verifyCSRFToken($_POST['c
                 exit();
             } elseif ($userStatus === 'pending') {
                 $errors[] = "Your account registration is pending approval by an administrator.";
-            } elseif ($userStatus === 'blocked' && ($user['role'] ?? '') === 'superadmin') {
-                $errors[] = "This Super Admin account is on standby. Only one Super Admin can be active at a time, so ask the active Super Admin to hand over access.";
+            } elseif ($userStatus === 'deactivated') {
+                $errors[] = "This Super Admin account is deactivated. Only one Super Admin can be active at a time, so ask the active Super Admin to activate it.";
             } elseif ($userStatus === 'blocked') {
                 $errors[] = "Your account has been blocked by an administrator.";
+            } elseif ($userStatus !== 'approved') {
+                $errors[] = "This account can't sign in right now. Please contact an administrator.";
             } else {
                 $success = true;
                 $_SESSION['user'] = $user;

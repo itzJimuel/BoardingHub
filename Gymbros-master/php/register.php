@@ -43,11 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $security_answer2 = trim($_POST['security_answer2'] ?? '');
         $security_question3 = trim($_POST['security_question3'] ?? '');
         $security_answer3 = trim($_POST['security_answer3'] ?? '');
-        $allowedQuestions = [
-            'Who is your best friend in Elementary?',
-            'What is the name of your favorite pet?',
-            'Who is your favorite teacher in high school?'
-        ];
+        $allowedQuestions = Security::SECURITY_QUESTIONS;
 
 
         // Map 'Other' extension to the custom input value
@@ -645,9 +641,9 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                                 <label class="form-label">Security Question 1 <span class="required">*</span></label>
                                 <select name="security_question1" class="form-input" required>
                                     <option value="">Select a question</option>
-                                    <option value="Who is your best friend in Elementary?" <?php echo (isset($_POST['security_question1']) && $_POST['security_question1'] == 'Who is your best friend in Elementary?') ? 'selected' : ''; ?>>Who is your best friend in Elementary?</option>
-                                    <option value="What is the name of your favorite pet?" <?php echo (isset($_POST['security_question1']) && $_POST['security_question1'] == 'What is the name of your favorite pet?') ? 'selected' : ''; ?>>What is the name of your favorite pet?</option>
-                                    <option value="Who is your favorite teacher in high school?" <?php echo (isset($_POST['security_question1']) && $_POST['security_question1'] == 'Who is your favorite teacher in high school?') ? 'selected' : ''; ?>>Who is your favorite teacher in high school?</option>
+                                    <?php foreach (Security::SECURITY_QUESTIONS as $q): ?>
+                                        <option value="<?php echo htmlspecialchars($q); ?>" <?php echo (($_POST['security_question1'] ?? '') === $q) ? 'selected' : ''; ?>><?php echo htmlspecialchars($q); ?></option>
+                                    <?php endforeach; ?>
                                 </select>
                             </div>
                         </div>
@@ -672,9 +668,9 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                                 <label class="form-label">Security Question 2 <span class="required">*</span></label>
                                 <select name="security_question2" class="form-input" required>
                                     <option value="">Select a question</option>
-                                    <option value="Who is your best friend in Elementary?" <?php echo (isset($_POST['security_question2']) && $_POST['security_question2'] == 'Who is your best friend in Elementary?') ? 'selected' : ''; ?>>Who is your best friend in Elementary?</option>
-                                    <option value="What is the name of your favorite pet?" <?php echo (isset($_POST['security_question2']) && $_POST['security_question2'] == 'What is the name of your favorite pet?') ? 'selected' : ''; ?>>What is the name of your favorite pet?</option>
-                                    <option value="Who is your favorite teacher in high school?" <?php echo (isset($_POST['security_question2']) && $_POST['security_question2'] == 'Who is your favorite teacher in high school?') ? 'selected' : ''; ?>>Who is your favorite teacher in high school?</option>
+                                    <?php foreach (Security::SECURITY_QUESTIONS as $q): ?>
+                                        <option value="<?php echo htmlspecialchars($q); ?>" <?php echo (($_POST['security_question2'] ?? '') === $q) ? 'selected' : ''; ?>><?php echo htmlspecialchars($q); ?></option>
+                                    <?php endforeach; ?>
                                 </select>
                             </div>
                         </div>
@@ -699,9 +695,9 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                                 <label class="form-label">Security Question 3 <span class="required">*</span></label>
                                 <select name="security_question3" class="form-input" required>
                                     <option value="">Select a question</option>
-                                    <option value="Who is your best friend in Elementary?" <?php echo (isset($_POST['security_question3']) && $_POST['security_question3'] == 'Who is your best friend in Elementary?') ? 'selected' : ''; ?>>Who is your best friend in Elementary?</option>
-                                    <option value="What is the name of your favorite pet?" <?php echo (isset($_POST['security_question3']) && $_POST['security_question3'] == 'What is the name of your favorite pet?') ? 'selected' : ''; ?>>What is the name of your favorite pet?</option>
-                                    <option value="Who is your favorite teacher in high school?" <?php echo (isset($_POST['security_question3']) && $_POST['security_question3'] == 'Who is your favorite teacher in high school?') ? 'selected' : ''; ?>>Who is your favorite teacher in high school?</option>
+                                    <?php foreach (Security::SECURITY_QUESTIONS as $q): ?>
+                                        <option value="<?php echo htmlspecialchars($q); ?>" <?php echo (($_POST['security_question3'] ?? '') === $q) ? 'selected' : ''; ?>><?php echo htmlspecialchars($q); ?></option>
+                                    <?php endforeach; ?>
                                 </select>
                             </div>
                         </div>
@@ -740,6 +736,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
     <script src="../js/auth.js?v=<?php echo filemtime(__DIR__ . '/../js/auth.js'); ?>"></script>
     <script src="../js/validation.js?v=<?php echo filemtime(__DIR__ . '/../js/validation.js'); ?>"></script>
     <script src="../js/multi_step.js?v=<?php echo filemtime(__DIR__ . '/../js/multi_step.js'); ?>"></script>
+    <script src="../js/security_questions.js?v=<?php echo filemtime(__DIR__ . '/../js/security_questions.js'); ?>"></script>
     <script>
     // Each secret question can only be picked once
     (function () {

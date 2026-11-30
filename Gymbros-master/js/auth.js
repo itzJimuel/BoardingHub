@@ -252,27 +252,6 @@ class AuthHelper {
             window.loginBackButtonInterval = null;
         }
     }
-
-    static initSecurityQuestions() {
-        const questions = [
-            "Who is your best friend in Elementary?",
-            "What is the name of your favorite pet?",
-            "Who is your favorite teacher in high school?"
-        ];
-        
-        // Randomly assign questions to avoid pattern
-        const questionSelects = document.querySelectorAll('select[name^="security_question"]');
-        questionSelects.forEach((select, index) => {
-            // Shuffle questions for each select
-            const shuffled = [...questions].sort(() => Math.random() - 0.5);
-            shuffled.forEach(question => {
-                const option = document.createElement('option');
-                option.value = question;
-                option.textContent = question;
-                select.appendChild(option);
-            });
-        });
-    }
 }
 
 // Initialize when DOM is loaded
@@ -297,9 +276,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Password match validation
     AuthHelper.validatePasswordMatch();
-
-    // Security questions initialization
-    AuthHelper.initSecurityQuestions();
 
     // AGGRESSIVE BACK BUTTON PREVENTION - FOR LOGIN PAGE
     if (window.location.pathname.includes('login.php') || 

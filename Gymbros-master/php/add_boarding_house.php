@@ -92,7 +92,7 @@ $amenityPresets = [
 
       <nav class="sidebar-nav">
         <ul>
-          <li><a href="dashboard.php"><i class="fas fa-users-cog"></i> <span>Accounts & Properties</span></a></li>
+          <li><a href="dashboard.php"><i class="fas fa-users-cog"></i> <span>Accounts Console</span></a></li>
           <li>
             <a href="admin_requests.php">
               <i class="fas fa-clipboard-list"></i> <span>Requests Queue</span>
@@ -105,6 +105,7 @@ $amenityPresets = [
           <?php if ($isSuperAdmin): ?>
             <li><a href="create_account.php"><i class="fas fa-user-plus"></i> <span>Create Account</span></a></li>
           <?php endif; ?>
+          <li><a href="dashboard.php?view=properties"><i class="fas fa-building"></i> <span>Properties</span></a></li>
           <li><a href="add_boarding_house.php" class="active"><i class="fas fa-house-medical"></i> <span>Post Boarding House</span></a></li>
           <li><a href="logs.php"><i class="fas fa-history"></i> <span>System Logs</span></a></li>
           <li class="nav-divider"></li>
@@ -448,7 +449,7 @@ $amenityPresets = [
         .then(res => {
           if (res.success) {
             showToast(res.message, 'success');
-            setTimeout(() => { window.location.href = 'dashboard.php#properties'; }, 1200);
+            setTimeout(() => { window.location.href = 'dashboard.php?view=properties'; }, 1200);
           } else {
             showToast(res.message || 'Could not publish the listing', 'error');
             btn.disabled = false;

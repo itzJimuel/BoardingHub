@@ -259,7 +259,7 @@ class Auth
     return [];
   }
 
-  // Active and standby (blocked) Super Admins both count toward MAX_SUPER_ADMINS
+  // Active, deactivated and blocked Super Admins all count toward MAX_SUPER_ADMINS
   public static function countSuperAdminAccounts()
   {
     $db = new Database();

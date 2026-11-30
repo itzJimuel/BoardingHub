@@ -530,64 +530,6 @@ function getCategoryBadge($cat) {
       0%, 100% { opacity: 1; transform: scale(1); }
       50% { opacity: 0.5; transform: scale(1.2); }
     }
-
-    /* Pagination Styles */
-    .logs-pagination-wrapper {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 15px;
-      margin-top: 25px;
-      padding: 15px 20px;
-      background: rgba(26, 31, 59, 0.5);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 14px;
-    }
-    .pagination-info {
-      font-size: 13px;
-      color: #94a3b8;
-    }
-    .pagination-info strong {
-      color: #fff;
-    }
-    .pagination-controls {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .page-link-btn {
-      min-width: 36px;
-      height: 36px;
-      padding: 0 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 8px;
-      color: #cbd5e1;
-      font-size: 13px;
-      font-weight: 600;
-      text-decoration: none;
-      transition: all 0.2s ease;
-    }
-    .page-link-btn:hover:not(.disabled) {
-      background: var(--accent, #2563eb);
-      border-color: var(--accent, #2563eb);
-      color: #fff;
-    }
-    .page-link-btn.active {
-      background: linear-gradient(135deg, var(--accent, #2563eb), #06b6d4);
-      border-color: var(--accent, #2563eb);
-      color: #fff;
-      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
-    }
-    .page-link-btn.disabled {
-      opacity: 0.35;
-      cursor: not-allowed;
-      pointer-events: none;
-    }
   </style>
   <link rel="stylesheet" href="../css/theme.css?v=<?php echo filemtime(__DIR__ . '/../css/theme.css'); ?>">
 </head>
@@ -665,6 +607,7 @@ function getCategoryBadge($cat) {
                 </a>
               </li>
             <?php endif; ?>
+            <li><a href="dashboard.php?view=properties"><i class="fas fa-building"></i> <span>Properties</span></a></li>
             <?php if (Auth::isSuperAdmin() || Auth::hasPrivilege('can_manage_classes')): ?>
             <li><a href="add_boarding_house.php"><i class="fas fa-house-medical"></i> <span>Post Boarding House</span></a></li>
             <?php endif; ?>

@@ -351,7 +351,48 @@ body > footer:not(.admin-footer) { background: rgba(5, 8, 18, 0.92); border-top:
 .status-approved { background: var(--bh-success-soft); color: #34d399; border-color: rgba(16, 185, 129, 0.3); }
 .status-pending { background: var(--bh-warn-soft); color: #fbbf24; border-color: rgba(245, 158, 11, 0.3); }
 .status-blocked { background: var(--bh-danger-soft); color: #f87171; border-color: rgba(239, 68, 68, 0.3); }
-.status-standby { background: var(--bh-violet-soft); color: #c4b5fd; border-color: rgba(139, 92, 246, 0.35); }
+.status-deactivated { background: rgba(148, 163, 184, 0.12); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.32); }
+
+/* Pagination (System Logs and Accounts Console) */
+.logs-pagination-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 15px;
+  margin-top: 25px;
+  padding: 15px 20px;
+  background: rgba(26, 31, 59, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+}
+.pagination-info { font-size: 13px; color: #94a3b8; }
+.pagination-info strong { color: #fff; }
+.pagination-controls { display: flex; align-items: center; gap: 6px; }
+.page-link-btn {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+.page-link-btn:hover:not(.disabled) { background: var(--accent, #2563eb); border-color: var(--accent, #2563eb); color: #fff; }
+.page-link-btn.active {
+  background: linear-gradient(135deg, var(--accent, #2563eb), #06b6d4);
+  border-color: var(--accent, #2563eb);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+}
+.page-link-btn.disabled { opacity: 0.35; cursor: not-allowed; pointer-events: none; }
 
 /* Row action buttons */
 .table-actions-cell { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }

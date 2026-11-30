@@ -1026,6 +1026,12 @@
   border: 1px solid rgba(239, 68, 68, 0.4);
 }
 
+.badge-deactivated {
+  background: rgba(148, 163, 184, 0.15);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
 /* Action Buttons */
 .action-btns {
   display: flex;

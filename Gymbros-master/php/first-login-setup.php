@@ -51,11 +51,7 @@ if ($hasSecurityQuestions) {
   exit();
 }
 
-$SECURITY_QUESTIONS = [
-  'Who is your best friend in Elementary?',
-  'What is the name of your favorite pet?',
-  'Who is your favorite teacher in high school?'
-];
+$SECURITY_QUESTIONS = Security::SECURITY_QUESTIONS;
 
 // Password step is tracked for THIS login session only: once changed, stay on
 // step 2 until security questions are saved, even across page reloads.
@@ -265,6 +261,7 @@ $csrf_token = Security::generateCSRFToken();
       }
     }
   </script>
+  <script src="../js/security_questions.js?v=<?php echo filemtime(__DIR__ . '/../js/security_questions.js'); ?>"></script>
 
   <footer style="margin-top:40px;padding:16px 0;text-align:center;color:#9ca3af;font-family:'Plus Jakarta Sans', sans-serif;border-top:1px solid #2d3748;">
     &copy; <?php echo date('Y'); ?> BoardingHub. All rights reserved.
