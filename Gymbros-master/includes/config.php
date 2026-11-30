@@ -12,7 +12,7 @@ define('DB_USER', 'root'); // Change if different
 define('DB_PASS', ''); // Change if you have a password
 define('DB_NAME', 'boardinghub');
 define('MAX_LOGIN_ATTEMPTS', 3);
-define('MAX_SUPER_ADMINS', 2); // Super Admin accounts allowed in total: one active, the rest on standby
+define('MAX_SUPER_ADMINS', 3); // Super Admin accounts allowed in total: one active, the rest deactivated or blocked
 define('LOCKOUT_TIMES', [15, 30, 60]);
 
 // SMTP & Email Configuration
@@ -58,7 +58,17 @@ class Database
     // Check if status column exists in users table
     $result = $this->connection->query("SHOW COLUMNS FROM `users` LIKE 'status'");
     if ($result && $result->num_rows === 0) {
-      $this->connection->query("ALTER TABLE `users` ADD COLUMN `status` ENUM('pending', 'approved', 'blocked') NOT NULL DEFAULT 'approved' AFTER `role`");
+      $this->connection->query("ALTER TABLE `users` ADD COLUMN `status` ENUM('pending', 'approved', 'blocked', 'deactivated') NOT NULL DEFAULT 'approved' AFTER `role`");
+    }
+
+    // 'deactivated' marks a Super Admin who handed over access (only one can be active at a
+    // time). It is kept apart from 'blocked' so a deactivated Super Admin can still be blocked.
+    $result = $this->connection->query("SHOW COLUMNS FROM `users` LIKE 'status'");
+    $statusColumn = $result ? $result->fetch_assoc() : null;
+    if ($statusColumn && strpos($statusColumn['Type'], "'deactivated'") === false) {
+      $this->connection->query("ALTER TABLE `users` MODIFY `status` ENUM('pending', 'approved', 'blocked', 'deactivated') NOT NULL DEFAULT 'approved'");
+      // One-time: before this status existed, a handover marked the Super Admin as blocked
+      $this->connection->query("UPDATE `users` SET `status` = 'deactivated' WHERE `role` = 'superadmin' AND `status` = 'blocked'");
     }
 
     // Check if privileges column exists in users table

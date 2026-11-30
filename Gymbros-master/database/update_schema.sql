@@ -34,7 +34,7 @@ SET @preparedStatement = (SELECT IF(
       AND COLUMN_NAME = @columnname
   ) > 0,
   "SELECT 1",
-  "ALTER TABLE `users` ADD COLUMN `status` ENUM('pending', 'approved', 'blocked') NOT NULL DEFAULT 'approved' AFTER `role`"
+  "ALTER TABLE `users` ADD COLUMN `status` ENUM('pending', 'approved', 'blocked', 'deactivated') NOT NULL DEFAULT 'approved' AFTER `role`"
 ));
 PREPARE alterIfNotExists FROM @preparedStatement;
 EXECUTE alterIfNotExists;

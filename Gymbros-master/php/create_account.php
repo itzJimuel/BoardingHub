@@ -111,6 +111,7 @@ $csrfToken = Security::generateCSRFToken();
               <i class="fas fa-user-plus"></i> <span>Create Account</span>
             </a>
           </li>
+          <li><a href="dashboard.php?view=properties"><i class="fas fa-building"></i> <span>Properties</span></a></li>
           <?php if (Auth::isSuperAdmin() || Auth::hasPrivilege('can_manage_classes')): ?>
           <li><a href="add_boarding_house.php"><i class="fas fa-house-medical"></i> <span>Post Boarding House</span></a></li>
           <?php endif; ?>
@@ -196,7 +197,7 @@ $csrfToken = Security::generateCSRFToken();
                   <option value="user">Regular User</option>
                 </select>
                 <small style="color: <?php echo $superAdminLimitReached ? '#fbbf24' : '#94a3b8'; ?>; font-size: 11px;">
-                  Super Admin accounts: <?php echo $superAdminCount; ?> of <?php echo MAX_SUPER_ADMINS; ?> in use<?php echo $superAdminLimitReached ? ". To add one, change the standby Super Admin's role or delete that account." : ''; ?>
+                  Super Admin accounts: <?php echo $superAdminCount; ?> of <?php echo MAX_SUPER_ADMINS; ?> in use<?php echo $superAdminLimitReached ? ". To add one, change a deactivated Super Admin's role or delete that account." : ''; ?>
                 </small>
               </div>
 

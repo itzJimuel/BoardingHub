@@ -1,6 +1,21 @@
 <?php
 class Security
 {
+  // Offered on registration and first-login setup; each account picks 3 different ones.
+  // Saved accounts store their question text, so editing this list never breaks recovery.
+  const SECURITY_QUESTIONS = [
+    'Who is your best friend in Elementary?',
+    'What is the name of your favorite pet?',
+    'Who is your favorite teacher in high school?',
+    'What was your childhood nickname?',
+    'What is the name of your elementary school?',
+    'What was the brand of your first cellphone?',
+    'What was your dream job as a child?',
+    'What was the first movie you watched in a cinema?',
+    'What is your favorite home-cooked dish?',
+    'Who was your favorite cartoon character as a kid?'
+  ];
+
   public static function generateCSRFToken()
   {
     if (empty($_SESSION['csrf_token'])) {

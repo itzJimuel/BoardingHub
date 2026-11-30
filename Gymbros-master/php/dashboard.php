@@ -17,11 +17,29 @@ if (Auth::needsFirstLoginSetup()) {
 $user = $_SESSION['user'];
 $isSuperAdmin = Auth::isSuperAdmin();
 $isAdmin = Auth::isAdmin();
+// The admin console has two views: accounts (default) and properties (?view=properties)
+$adminView = ($_GET['view'] ?? '') === 'properties' ? 'properties' : 'accounts';
 
 $db = new Database();
 $conn = $db->getConnection();
 
-$allUsers = [];
+// Accounts directory state (filled for admins below)
+$directoryUsers = [];
+$totalAccounts = 0;
+$matchingAccounts = 0;
+$accountsPerPage = 10;
+$accountsPage = max(1, (int)($_GET['page'] ?? 1));
+$accountsTotalPages = 1;
+$accountsOffset = 0;
+$accountSearch = trim($_GET['search'] ?? '');
+
+// Accounts directory link that keeps the current search
+function accountsPageUrl($page, $search)
+{
+  $params = array_filter(['search' => $search, 'page' => $page > 1 ? $page : ''], fn($v) => $v !== '');
+  return 'dashboard.php' . ($params ? '?' . http_build_query($params) : '');
+}
+
 $stats = [
   'total_users' => 0,
   'total_admins' => 0,
@@ -92,17 +110,39 @@ if ($isAdmin) {
     }
   }
 
-  // Fetch all users
-  if ($isSuperAdmin) {
-    $resUsers = $conn->query("SELECT * FROM users ORDER BY created_at DESC");
-  } else {
-    $resUsers = $conn->query("SELECT * FROM users WHERE role != 'superadmin' ORDER BY created_at DESC");
+  // Accounts directory: 10 per page, searchable by Employee ID, name, username or email
+  $accountScope = $isSuperAdmin ? "1=1" : "role != 'superadmin'";
+  $resTotal = $conn->query("SELECT COUNT(*) AS total FROM users WHERE $accountScope");
+  $totalAccounts = $resTotal ? (int)$resTotal->fetch_assoc()['total'] : 0;
+
+  $searchSql = '';
+  $searchParams = [];
+  if ($accountSearch !== '') {
+    $searchSql = " AND (id_number LIKE ? OR username LIKE ? OR email LIKE ? OR CONCAT_WS(' ', first_name, middle_name, last_name) LIKE ? OR CONCAT(first_name, ' ', last_name) LIKE ?)";
+    $searchParams = array_fill(0, 5, '%' . $accountSearch . '%');
   }
-  if ($resUsers) {
-    while ($r = $resUsers->fetch_assoc()) {
-      $allUsers[] = $r;
-    }
+
+  $stmtCount = $conn->prepare("SELECT COUNT(*) AS total FROM users WHERE $accountScope$searchSql");
+  if ($searchParams) {
+    $stmtCount->bind_param(str_repeat('s', count($searchParams)), ...$searchParams);
   }
+  $stmtCount->execute();
+  $matchingAccounts = (int)$stmtCount->get_result()->fetch_assoc()['total'];
+  $stmtCount->close();
+
+  $accountsTotalPages = max(1, (int)ceil($matchingAccounts / $accountsPerPage));
+  $accountsPage = min($accountsPage, $accountsTotalPages);
+  $accountsOffset = ($accountsPage - 1) * $accountsPerPage;
+
+  $stmtUsers = $conn->prepare("SELECT * FROM users WHERE $accountScope$searchSql ORDER BY created_at DESC LIMIT ?, ?");
+  $pageParams = array_merge($searchParams, [$accountsOffset, $accountsPerPage]);
+  $stmtUsers->bind_param(str_repeat('s', count($searchParams)) . 'ii', ...$pageParams);
+  $stmtUsers->execute();
+  $resUsers = $stmtUsers->get_result();
+  while ($r = $resUsers->fetch_assoc()) {
+    $directoryUsers[] = $r;
+  }
+  $stmtUsers->close();
 } else {
   // Sync fresh user row from DB
   $stmtUser = $conn->prepare("SELECT * FROM users WHERE id_number = ? LIMIT 1");
@@ -247,8 +287,8 @@ $csrfToken = Security::generateCSRFToken();
         <nav class="sidebar-nav">
           <ul>
             <li>
-              <a href="dashboard.php" class="active">
-                <i class="fas fa-users-cog"></i> <span>Accounts & Properties</span>
+              <a href="dashboard.php" class="<?php echo $adminView === 'accounts' ? 'active' : ''; ?>">
+                <i class="fas fa-users-cog"></i> <span>Accounts Console</span>
               </a>
             </li>
             <li>
@@ -271,6 +311,11 @@ $csrfToken = Security::generateCSRFToken();
                 </a>
               </li>
             <?php endif; ?>
+            <li>
+              <a href="dashboard.php?view=properties" class="<?php echo $adminView === 'properties' ? 'active' : ''; ?>">
+                <i class="fas fa-building"></i> <span>Properties</span>
+              </a>
+            </li>
             <?php if (Auth::isSuperAdmin() || Auth::hasPrivilege('can_manage_classes')): ?>
             <li><a href="add_boarding_house.php"><i class="fas fa-house-medical"></i> <span>Post Boarding House</span></a></li>
             <?php endif; ?>
@@ -296,7 +341,11 @@ $csrfToken = Security::generateCSRFToken();
             <i class="fas fa-bars"></i>
           </button>
           <div class="topbar-title">
-            <h3><i class="fas fa-building"></i> Boarding House & Accounts Management</h3>
+            <?php if ($adminView === 'properties'): ?>
+              <h3><i class="fas fa-building"></i> Properties Management</h3>
+            <?php else: ?>
+              <h3><i class="fas fa-users-cog"></i> Accounts Management</h3>
+            <?php endif; ?>
           </div>
           <div class="topbar-right">
             <div class="topbar-user-chip">
@@ -312,46 +361,88 @@ $csrfToken = Security::generateCSRFToken();
         <div class="admin-page-content">
           <!-- Header Banner -->
           <div class="admin-header">
-            <div class="admin-header-title">
-              <h2><i class="fas fa-shield-alt"></i> <?php echo $isSuperAdmin ? 'Super Administrator Console' : 'Property Administrator Control Panel'; ?></h2>
-              <p>Oversee boarding house listings, approve tenant accounts, review room reservations, and manage property tickets.</p>
-            </div>
-
-            <div class="admin-stat-pills">
-              <div class="stat-pill pill-users">
-                <i class="fas fa-users"></i>
-                <div class="stat-pill-info">
-                  <div class="num"><?php echo count($allUsers); ?></div>
-                  <div class="lbl">Registered Accounts</div>
-                </div>
+            <?php if ($adminView === 'properties'): ?>
+              <div class="admin-header-title">
+                <h2><i class="fas fa-building"></i> Properties</h2>
+                <p>Review boarder room reservations and keep the boarding house listings up to date.</p>
               </div>
 
-              <div class="stat-pill pill-pending">
-                <i class="fas fa-user-clock"></i>
-                <div class="stat-pill-info">
-                  <div class="num"><?php echo $stats['pending_count']; ?></div>
-                  <div class="lbl">Pending Users</div>
+              <div class="admin-stat-pills">
+                <div class="stat-pill" style="border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.1);">
+                  <i class="fas fa-building" style="color: #34d399;"></i>
+                  <div class="stat-pill-info">
+                    <div class="num" style="color: #34d399;"><?php echo count($boardingHouses); ?></div>
+                    <div class="lbl">Listed Properties</div>
+                  </div>
                 </div>
+
+                <div class="stat-pill" style="border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.1);">
+                  <i class="fas fa-door-open" style="color: #34d399;"></i>
+                  <div class="stat-pill-info">
+                    <div class="num" style="color: #34d399;"><?php echo array_sum(array_map(fn($bh) => (int)$bh['available_rooms'], $boardingHouses)); ?></div>
+                    <div class="lbl">Rooms Available</div>
+                  </div>
+                </div>
+
+                <div class="stat-pill" style="border-color: rgba(59, 130, 246, 0.4); background: rgba(59, 130, 246, 0.1);">
+                  <i class="fas fa-bookmark" style="color: #60a5fa;"></i>
+                  <div class="stat-pill-info">
+                    <div class="num" style="color: #60a5fa;"><?php echo $pendingReservationsCount; ?></div>
+                    <div class="lbl">Pending Reservations</div>
+                  </div>
+                </div>
+
+                <div class="stat-pill" style="border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.1);">
+                  <i class="fas fa-tools" style="color: #f59e0b;"></i>
+                  <div class="stat-pill-info">
+                    <div class="num" style="color: #f59e0b;"><?php echo $openMaintenanceCount; ?></div>
+                    <div class="lbl">Open Maintenance</div>
+                  </div>
+                </div>
+              </div>
+            <?php else: ?>
+              <div class="admin-header-title">
+                <h2><i class="fas fa-shield-alt"></i> <?php echo $isSuperAdmin ? 'Super Administrator Console' : 'Administrator Console'; ?></h2>
+                <p>Approve, block and update resident and staff accounts. Filter by Employee ID, name, username or email.</p>
               </div>
 
-              <div class="stat-pill" style="border-color: rgba(59, 130, 246, 0.4); background: rgba(59, 130, 246, 0.1);">
-                <i class="fas fa-bookmark" style="color: #60a5fa;"></i>
-                <div class="stat-pill-info">
-                  <div class="num" style="color: #60a5fa;"><?php echo $pendingReservationsCount; ?></div>
-                  <div class="lbl">Pending Reservations</div>
+              <div class="admin-stat-pills">
+                <div class="stat-pill pill-users">
+                  <i class="fas fa-users"></i>
+                  <div class="stat-pill-info">
+                    <div class="num"><?php echo $totalAccounts; ?></div>
+                    <div class="lbl">Registered Accounts</div>
+                  </div>
                 </div>
-              </div>
 
-              <div class="stat-pill" style="border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.1);">
-                <i class="fas fa-tools" style="color: #f59e0b;"></i>
-                <div class="stat-pill-info">
-                  <div class="num" style="color: #f59e0b;"><?php echo $openMaintenanceCount; ?></div>
-                  <div class="lbl">Open Maintenance</div>
+                <div class="stat-pill pill-pending">
+                  <i class="fas fa-user-clock"></i>
+                  <div class="stat-pill-info">
+                    <div class="num"><?php echo $stats['pending_count']; ?></div>
+                    <div class="lbl">Pending Users</div>
+                  </div>
+                </div>
+
+                <div class="stat-pill" style="border-color: rgba(139, 92, 246, 0.4); background: rgba(139, 92, 246, 0.1);">
+                  <i class="fas fa-user-shield" style="color: #c4b5fd;"></i>
+                  <div class="stat-pill-info">
+                    <div class="num" style="color: #c4b5fd;"><?php echo $stats['total_admins'] + $stats['total_superadmins']; ?></div>
+                    <div class="lbl">Admins &amp; Super Admins</div>
+                  </div>
+                </div>
+
+                <div class="stat-pill" style="border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.1);">
+                  <i class="fas fa-ban" style="color: #f87171;"></i>
+                  <div class="stat-pill-info">
+                    <div class="num" style="color: #f87171;"><?php echo $stats['blocked_count']; ?></div>
+                    <div class="lbl">Blocked Accounts</div>
+                  </div>
                 </div>
               </div>
-            </div>
+            <?php endif; ?>
           </div>
 
+          <?php if ($adminView === 'properties'): ?>
           <!-- PENDING ROOM RESERVATIONS QUEUE (If Any) -->
           <?php if (!empty($allReservations)): ?>
             <div class="admin-table-card" style="margin-bottom: 25px;">
@@ -471,15 +562,16 @@ $csrfToken = Security::generateCSRFToken();
               </table>
             </div>
           </div>
+          <?php else: ?>
 
           <!-- USER ACCOUNTS MANAGEMENT TABLE -->
           <div class="admin-table-card">
             <div class="admin-table-card-header">
               <h3><i class="fas fa-users-cog"></i> Resident & Staff Accounts Directory</h3>
-              <div class="table-search-box">
+              <form class="table-search-box" method="get" action="dashboard.php" role="search">
                 <i class="fas fa-search"></i>
-                <input type="text" id="adminUserSearch" placeholder="Filter by Employee ID, name, username, or email..." oninput="filterUsersTable()">
-              </div>
+                <input type="search" name="search" id="adminUserSearch" value="<?php echo htmlspecialchars($accountSearch); ?>" placeholder="Search Employee ID, name, username or email" title="Press Enter to search" enterkeyhint="search">
+              </form>
             </div>
             <div class="table-responsive">
               <table class="admin-table" id="usersAdminTable">
@@ -496,9 +588,17 @@ $csrfToken = Security::generateCSRFToken();
                   </tr>
                 </thead>
                 <tbody>
-                  <?php foreach ($allUsers as $u):
-                    // Only one Super Admin is active at a time; a blocked one is the standby
-                    $isStandbySuperAdmin = $u['role'] === 'superadmin' && $u['status'] === 'blocked';
+                  <?php if (empty($directoryUsers)): ?>
+                    <tr>
+                      <td colspan="8" style="text-align: center; padding: 28px; color: #94a3b8;">
+                        <i class="fas fa-search"></i>
+                        <?php echo $accountSearch !== '' ? 'No account matches "' . htmlspecialchars($accountSearch) . '".' : 'No accounts yet.'; ?>
+                      </td>
+                    </tr>
+                  <?php endif; ?>
+                  <?php foreach ($directoryUsers as $u):
+                    // Only one Super Admin is active at a time; the others are deactivated (or blocked)
+                    $isDeactivatedSuperAdmin = $u['role'] === 'superadmin' && $u['status'] === 'deactivated';
                   ?>
                     <tr id="user-row-<?php echo htmlspecialchars($u['id_number']); ?>">
                       <td><code><?php echo htmlspecialchars($u['id_number']); ?></code></td>
@@ -516,8 +616,8 @@ $csrfToken = Security::generateCSRFToken();
                       <td>
                         <?php if ($u['status'] === 'approved'): ?>
                           <span class="status-badge status-approved"><i class="fas fa-check-circle"></i> Active</span>
-                        <?php elseif ($isStandbySuperAdmin): ?>
-                          <span class="status-badge status-standby" title="Can log in once the active Super Admin hands over access"><i class="fas fa-pause-circle"></i> Standby</span>
+                        <?php elseif ($isDeactivatedSuperAdmin): ?>
+                          <span class="status-badge status-deactivated" title="Can sign in once the active Super Admin hands over access"><i class="fas fa-power-off"></i> Deactivated</span>
                         <?php elseif ($u['status'] === 'pending'): ?>
                           <span class="status-badge status-pending"><i class="fas fa-clock"></i> Pending</span>
                         <?php else: ?>
@@ -537,10 +637,13 @@ $csrfToken = Security::generateCSRFToken();
                             </button>
                           <?php endif; ?>
 
-                          <?php if ($isStandbySuperAdmin): ?>
+                          <?php if ($isDeactivatedSuperAdmin): ?>
                             <?php if ($isSuperAdmin): ?>
-                              <button class="action-btn btn-approve" onclick="handOverSuperAdmin('<?php echo $u['id_number']; ?>', '<?php echo htmlspecialchars(addslashes($u['username'])); ?>')" title="Hand over Super Admin access">
+                              <button class="action-btn btn-approve" onclick="handOverSuperAdmin('<?php echo $u['id_number']; ?>', '<?php echo htmlspecialchars(addslashes($u['username'])); ?>')" title="Activate this Super Admin (you'll be signed out)">
                                 <i class="fas fa-right-left"></i>
+                              </button>
+                              <button class="action-btn btn-block" onclick="updateUserStatus('<?php echo $u['id_number']; ?>', 'blocked')" title="Block Account">
+                                <i class="fas fa-ban"></i>
                               </button>
                             <?php endif; ?>
                           <?php elseif ($u['status'] === 'blocked'): ?>
@@ -573,7 +676,49 @@ $csrfToken = Security::generateCSRFToken();
                 </tbody>
               </table>
             </div>
+
+            <?php if ($matchingAccounts > 0): ?>
+              <div class="logs-pagination-wrapper">
+                <div class="pagination-info">
+                  Showing <strong><?php echo $accountsOffset + 1; ?></strong> to <strong><?php echo min($accountsOffset + $accountsPerPage, $matchingAccounts); ?></strong> of <strong><?php echo number_format($matchingAccounts); ?></strong> accounts
+                  <?php if ($accountSearch !== ''): ?>
+                    matching "<?php echo htmlspecialchars($accountSearch); ?>" &middot;
+                    <a href="dashboard.php" style="color: #60a5fa; text-decoration: none; font-weight: 600;">Clear search</a>
+                  <?php endif; ?>
+                </div>
+                <?php if ($accountsTotalPages > 1): ?>
+                  <div class="pagination-controls">
+                    <a href="<?php echo htmlspecialchars(accountsPageUrl($accountsPage - 1, $accountSearch)); ?>" class="page-link-btn <?php echo $accountsPage <= 1 ? 'disabled' : ''; ?>" title="Previous Page">
+                      <i class="fas fa-chevron-left"></i>
+                    </a>
+                    <?php
+                      $startPage = max(1, $accountsPage - 2);
+                      $endPage = min($accountsTotalPages, $accountsPage + 2);
+                      if ($startPage > 1) {
+                        echo '<a href="' . htmlspecialchars(accountsPageUrl(1, $accountSearch)) . '" class="page-link-btn">1</a>';
+                        if ($startPage > 2) echo '<span style="color: #64748b; padding: 0 4px;">...</span>';
+                      }
+                      for ($p = $startPage; $p <= $endPage; $p++):
+                    ?>
+                      <a href="<?php echo htmlspecialchars(accountsPageUrl($p, $accountSearch)); ?>" class="page-link-btn <?php echo $accountsPage === $p ? 'active' : ''; ?>">
+                        <?php echo $p; ?>
+                      </a>
+                    <?php
+                      endfor;
+                      if ($endPage < $accountsTotalPages) {
+                        if ($endPage < $accountsTotalPages - 1) echo '<span style="color: #64748b; padding: 0 4px;">...</span>';
+                        echo '<a href="' . htmlspecialchars(accountsPageUrl($accountsTotalPages, $accountSearch)) . '" class="page-link-btn">' . $accountsTotalPages . '</a>';
+                      }
+                    ?>
+                    <a href="<?php echo htmlspecialchars(accountsPageUrl($accountsPage + 1, $accountSearch)); ?>" class="page-link-btn <?php echo $accountsPage >= $accountsTotalPages ? 'disabled' : ''; ?>" title="Next Page">
+                      <i class="fas fa-chevron-right"></i>
+                    </a>
+                  </div>
+                <?php endif; ?>
+              </div>
+            <?php endif; ?>
           </div>
+          <?php endif; ?>
         </div>
 
         <footer class="admin-footer">
@@ -623,6 +768,9 @@ $csrfToken = Security::generateCSRFToken();
                   <option value="approved">Approved</option>
                   <option value="pending">Pending</option>
                   <option value="blocked">Blocked</option>
+                  <?php if ($isSuperAdmin): ?>
+                    <option value="deactivated">Deactivated (Super Admins only)</option>
+                  <?php endif; ?>
                 </select>
               </div>
               <div class="form-field"><label>Purok / Street</label><input type="text" id="edit-purok"></div>
@@ -1316,34 +1464,6 @@ $csrfToken = Security::generateCSRFToken();
   <?php if ($isAdmin): ?>
     <script src="../js/admin.js?v=<?php echo time(); ?>"></script>
     <script>
-      // Accounts directory search: Employee ID, name, username, or email
-      function filterUsersTable() {
-        const input = document.getElementById('adminUserSearch');
-        const table = document.getElementById('usersAdminTable');
-        if (!input || !table) return;
-        const q = input.value.trim().toLowerCase();
-        const rows = table.querySelectorAll('tbody tr:not(.no-results-row)');
-        let shown = 0;
-        rows.forEach(row => {
-          const match = !q || row.textContent.toLowerCase().includes(q);
-          row.style.display = match ? '' : 'none';
-          if (match) shown++;
-        });
-        let empty = table.querySelector('.no-results-row');
-        if (!shown) {
-          if (!empty) {
-            empty = document.createElement('tr');
-            empty.className = 'no-results-row';
-            empty.innerHTML = '<td colspan="8" style="text-align:center; padding:28px; color:#94a3b8;"><i class="fas fa-search"></i> No account matches "<span></span>"</td>';
-            table.querySelector('tbody').appendChild(empty);
-          }
-          empty.querySelector('span').textContent = input.value.trim();
-          empty.style.display = '';
-        } else if (empty) {
-          empty.style.display = 'none';
-        }
-      }
-
       async function updateReservationStatus(resId, status) {
         if (!confirm(`Are you sure you want to change reservation #${resId} status to ${status}?`)) return;
         try {

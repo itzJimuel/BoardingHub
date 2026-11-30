@@ -250,6 +250,7 @@ $csrf_token = Security::generateCSRFToken();
                 </a>
               </li>
             <?php endif; ?>
+            <li><a href="dashboard.php?view=properties"><i class="fas fa-building"></i> <span>Properties</span></a></li>
             <?php if (Auth::isSuperAdmin() || Auth::hasPrivilege('can_manage_classes')): ?>
             <li><a href="add_boarding_house.php"><i class="fas fa-house-medical"></i> <span>Post Boarding House</span></a></li>
             <?php endif; ?>

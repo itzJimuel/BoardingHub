@@ -353,13 +353,13 @@ function updateUserStatus(userId, status) {
     });
 }
 
-// Reactivating the standby Super Admin makes them the active one and puts you on standby
+// Activating a deactivated Super Admin makes them the active one and deactivates you
 async function handOverSuperAdmin(userId, username) {
     const choice = await showAdminDialog({
         tone: 'warning',
         icon: 'fa-right-left',
         title: 'Hand over Super Admin access?',
-        message: `@${username} will become the active Super Admin. Your account will go on standby and you'll be signed out. Only one Super Admin can be active at a time, so @${username} can hand access back to you later.`,
+        message: `@${username} will become the active Super Admin. Your account will be deactivated and you'll be signed out. Only one Super Admin can be active at a time, so @${username} can hand access back to you later.`,
         actions: [
             { label: 'Cancel', value: 'cancel', variant: 'secondary', autofocus: true },
             { label: 'Hand over and sign out', value: 'confirm', variant: 'danger' }
@@ -410,7 +410,7 @@ function openEditUserModal(userId) {
             [roleSelect, statusSelect].forEach(select => {
                 if (!select) return;
                 select.disabled = Boolean(isOwnSuperAdminAccount);
-                select.title = isOwnSuperAdminAccount ? 'To step down, hand over access to the standby Super Admin' : '';
+                select.title = isOwnSuperAdminAccount ? 'To step down, hand over access to another Super Admin' : '';
             });
 
             if (roleSelect) {
@@ -444,7 +444,7 @@ async function submitEditUserForm(e) {
             tone: 'warning',
             icon: 'fa-right-left',
             title: 'Hand over Super Admin access?',
-            message: `@${username} will become the active Super Admin. Your account will go on standby and you'll be signed out. Only one Super Admin can be active at a time, so @${username} can hand access back to you later.`,
+            message: `@${username} will become the active Super Admin. Your account will be deactivated and you'll be signed out. Only one Super Admin can be active at a time, so @${username} can hand access back to you later.`,
             actions: [
                 { label: 'Cancel', value: 'cancel', variant: 'secondary', autofocus: true },
                 { label: 'Hand over and sign out', value: 'confirm', variant: 'danger' }
@@ -1254,7 +1254,7 @@ function showAccountCreatedDialog(account, result) {
     }
     if (result.self_demoted) {
         content.push(createAlertNote('danger', 'fa-user-lock', 'You will be signed out',
-            'Only one Super Admin can be active at a time, so your account is now on standby. The new Super Admin can hand access back to you.'));
+            'Only one Super Admin can be active at a time, so your account is now deactivated. The new Super Admin can hand access back to you.'));
     }
 
     const actions = result.self_demoted
@@ -1294,7 +1294,7 @@ async function submitCreateAccountForm(e) {
             tone: 'warning',
             icon: 'fa-user-shield',
             title: 'Create a new Super Admin?',
-            message: `@${newUsername} will become the active Super Admin. Your account will go on standby and you'll be signed out. Only one Super Admin can be active at a time, so @${newUsername} can hand access back to you later.`,
+            message: `@${newUsername} will become the active Super Admin. Your account will be deactivated and you'll be signed out. Only one Super Admin can be active at a time, so @${newUsername} can hand access back to you later.`,
             actions: [
                 { label: 'Cancel', value: 'cancel', variant: 'secondary', autofocus: true },
                 { label: 'Create and sign out', value: 'confirm', variant: 'danger' }

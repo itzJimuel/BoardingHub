@@ -200,6 +200,7 @@ $csrfToken = Security::generateCSRFToken();
               </a>
             </li>
           <?php endif; ?>
+          <li><a href="dashboard.php?view=properties"><i class="fas fa-building"></i> <span>Properties</span></a></li>
           <?php if (Auth::isSuperAdmin() || Auth::hasPrivilege('can_manage_classes')): ?>
           <li><a href="add_boarding_house.php"><i class="fas fa-house-medical"></i> <span>Post Boarding House</span></a></li>
           <?php endif; ?>
@@ -642,6 +643,8 @@ $csrfToken = Security::generateCSRFToken();
                         <span class="badge badge-approved"><i class="fas fa-check-circle"></i> Active</span>
                       <?php elseif (($u['status'] ?? 'approved') === 'pending'): ?>
                         <span class="badge badge-pending"><i class="fas fa-clock"></i> Pending</span>
+                      <?php elseif ($u['status'] === 'deactivated'): ?>
+                        <span class="badge badge-deactivated"><i class="fas fa-power-off"></i> Deactivated</span>
                       <?php else: ?>
                         <span class="badge badge-blocked"><i class="fas fa-ban"></i> Blocked</span>
                       <?php endif; ?>
