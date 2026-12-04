@@ -60,7 +60,7 @@ if (!empty($filterRole)) {
 }
 
 // --- Pagination Setup ---
-$limit = 10;
+$limit = 6; // records per page on both log tabs
 $page = isset($_GET['page']) && is_numeric($_GET['page']) && $_GET['page'] > 0 ? (int)$_GET['page'] : 1;
 
 // --- Total Counts for Stats Header ---
@@ -595,11 +595,23 @@ function getCategoryBadge($cat) {
                 <?php endif; ?>
               </a>
             </li>
-            <li>
-              <a href="privileges.php">
-                <i class="fas fa-user-shield"></i> <span>Privileges</span>
-              </a>
-            </li>
+            <?php $onPriv = basename($_SERVER['PHP_SELF']) === 'privileges.php'; $privSub = ($_GET['view'] ?? '') === 'roster' ? 'roster' : 'studio'; ?>
+          <li class="nav-group">
+            <?php if (!empty($isSuperAdmin)): ?>
+              <!-- Privileges opens into its two pages -->
+              <details <?php echo $onPriv ? 'open' : ''; ?>>
+                <summary class="<?php echo $onPriv ? 'is-current' : ''; ?>">
+                  <i class="fas fa-user-shield"></i> <span>Privileges</span> <i class="fas fa-chevron-down nav-caret" aria-hidden="true"></i>
+                </summary>
+                <ul class="nav-sub">
+                  <li><a href="privileges.php?view=studio" class="<?php echo $onPriv && $privSub === 'studio' ? 'active' : ''; ?>"><i class="fas fa-sliders"></i> <span>Privileges Studio</span></a></li>
+                  <li><a href="privileges.php?view=roster" class="<?php echo $onPriv && $privSub === 'roster' ? 'active' : ''; ?>"><i class="fas fa-table-list"></i> <span>Capability Roster</span></a></li>
+                </ul>
+              </details>
+            <?php else: ?>
+              <a href="privileges.php" class="<?php echo $onPriv ? 'active' : ''; ?>"><i class="fas fa-user-shield"></i> <span>Privileges</span></a>
+            <?php endif; ?>
+          </li>
             <?php if ($isSuperAdmin): ?>
               <li>
                 <a href="create_account.php">
@@ -954,6 +966,16 @@ function getCategoryBadge($cat) {
                 Showing <strong><?php echo $totalRecords > 0 ? $offset + 1 : 0; ?></strong> to <strong><?php echo min($offset + $limit, $totalRecords); ?></strong> of <strong><?php echo number_format($totalRecords); ?></strong> records
               </div>
               <div class="pagination-controls">
+                <!-- Jump straight to any page -->
+                <label class="page-jump">
+                  <span>Page</span>
+                  <select onchange="window.location.href = this.value" aria-label="Go to page">
+                    <?php for ($p = 1; $p <= $totalPages; $p++): ?>
+                      <option value="<?php echo htmlspecialchars(buildQueryUrl(['page' => $p])); ?>" <?php echo $page === $p ? 'selected' : ''; ?>><?php echo $p; ?></option>
+                    <?php endfor; ?>
+                  </select>
+                  <span>of <?php echo $totalPages; ?></span>
+                </label>
                 <!-- Previous Button -->
                 <a href="<?php echo buildQueryUrl(['page' => $page - 1]); ?>" class="page-link-btn <?php echo $page <= 1 ? 'disabled' : ''; ?>" title="Previous Page">
                   <i class="fas fa-chevron-left"></i>

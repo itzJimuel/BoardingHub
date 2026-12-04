@@ -101,7 +101,23 @@ $amenityPresets = [
               <?php endif; ?>
             </a>
           </li>
-          <li><a href="privileges.php"><i class="fas fa-user-shield"></i> <span>Privileges</span></a></li>
+          <?php $onPriv = basename($_SERVER['PHP_SELF']) === 'privileges.php'; $privSub = ($_GET['view'] ?? '') === 'roster' ? 'roster' : 'studio'; ?>
+          <li class="nav-group">
+            <?php if (!empty($isSuperAdmin)): ?>
+              <!-- Privileges opens into its two pages -->
+              <details <?php echo $onPriv ? 'open' : ''; ?>>
+                <summary class="<?php echo $onPriv ? 'is-current' : ''; ?>">
+                  <i class="fas fa-user-shield"></i> <span>Privileges</span> <i class="fas fa-chevron-down nav-caret" aria-hidden="true"></i>
+                </summary>
+                <ul class="nav-sub">
+                  <li><a href="privileges.php?view=studio" class="<?php echo $onPriv && $privSub === 'studio' ? 'active' : ''; ?>"><i class="fas fa-sliders"></i> <span>Privileges Studio</span></a></li>
+                  <li><a href="privileges.php?view=roster" class="<?php echo $onPriv && $privSub === 'roster' ? 'active' : ''; ?>"><i class="fas fa-table-list"></i> <span>Capability Roster</span></a></li>
+                </ul>
+              </details>
+            <?php else: ?>
+              <a href="privileges.php" class="<?php echo $onPriv ? 'active' : ''; ?>"><i class="fas fa-user-shield"></i> <span>Privileges</span></a>
+            <?php endif; ?>
+          </li>
           <?php if ($isSuperAdmin): ?>
             <li><a href="create_account.php"><i class="fas fa-user-plus"></i> <span>Create Account</span></a></li>
           <?php endif; ?>
@@ -144,16 +160,16 @@ $amenityPresets = [
               <div class="bh-section-head"><span class="bh-step">1</span><h3>Property Details</h3></div>
               <div class="form-grid">
                 <div class="form-field bh-span-2">
-                  <label for="bh-name">Property Name *</label>
+                  <label for="bh-name">Property Name <span class="required-mark" aria-hidden="true">*</span></label>
                   <input type="text" id="bh-name" name="name" maxlength="150" placeholder="e.g. Sunrise Student Residences" required>
                 </div>
                 <div class="form-field bh-span-2">
-                  <label for="bh-description">Description *</label>
+                  <label for="bh-description">Description <span class="required-mark" aria-hidden="true">*</span></label>
                   <textarea id="bh-description" name="description" rows="4" maxlength="1500" placeholder="Describe the place: building, environment, house rules, what makes it a good stay..." required></textarea>
                   <small class="bh-hint"><span id="bh-desc-count">0</span> / 1500 &middot; at least 20 characters</small>
                 </div>
                 <div class="form-field">
-                  <label for="bh-gender">Gender Policy *</label>
+                  <label for="bh-gender">Gender Policy <span class="required-mark" aria-hidden="true">*</span></label>
                   <select id="bh-gender" name="gender_policy">
                     <option value="All">All / Anyone</option>
                     <option value="Co-ed">Co-ed</option>
@@ -177,11 +193,11 @@ $amenityPresets = [
               <div class="bh-section-head"><span class="bh-step">2</span><h3>Location</h3></div>
               <div class="form-grid">
                 <div class="form-field">
-                  <label for="bh-address">Street Address & Barangay *</label>
+                  <label for="bh-address">Street Address & Barangay <span class="required-mark" aria-hidden="true">*</span></label>
                   <input type="text" id="bh-address" name="address" maxlength="255" placeholder="e.g. 24 Acacia Street, Poblacion" required>
                 </div>
                 <div class="form-field">
-                  <label for="bh-city">City / Municipality *</label>
+                  <label for="bh-city">City / Municipality <span class="required-mark" aria-hidden="true">*</span></label>
                   <input type="text" id="bh-city" name="city" maxlength="100" value="Bayugan City" required>
                 </div>
                 <div class="form-field bh-span-2">
@@ -196,19 +212,19 @@ $amenityPresets = [
               <div class="bh-section-head"><span class="bh-step">3</span><h3>Rooms & Monthly Rent</h3></div>
               <div class="form-grid bh-grid-4">
                 <div class="form-field">
-                  <label for="bh-min">Minimum Rent (₱) *</label>
+                  <label for="bh-min">Minimum Rent (₱) <span class="required-mark" aria-hidden="true">*</span></label>
                   <input type="number" id="bh-min" name="min_price" min="1" step="50" placeholder="2500" required>
                 </div>
                 <div class="form-field">
-                  <label for="bh-max">Maximum Rent (₱) *</label>
+                  <label for="bh-max">Maximum Rent (₱) <span class="required-mark" aria-hidden="true">*</span></label>
                   <input type="number" id="bh-max" name="max_price" min="1" step="50" placeholder="6500" required>
                 </div>
                 <div class="form-field">
-                  <label for="bh-total">Total Rooms *</label>
+                  <label for="bh-total">Total Rooms <span class="required-mark" aria-hidden="true">*</span></label>
                   <input type="number" id="bh-total" name="total_rooms" min="1" max="1000" placeholder="12" required>
                 </div>
                 <div class="form-field">
-                  <label for="bh-available">Available Now *</label>
+                  <label for="bh-available">Available Now <span class="required-mark" aria-hidden="true">*</span></label>
                   <input type="number" id="bh-available" name="available_rooms" min="0" max="1000" placeholder="4" required>
                 </div>
               </div>
@@ -233,11 +249,11 @@ $amenityPresets = [
               <div class="bh-section-head"><span class="bh-step">5</span><h3>Landlord / Contact Person</h3></div>
               <div class="form-grid">
                 <div class="form-field">
-                  <label for="bh-landlord">Contact Name *</label>
+                  <label for="bh-landlord">Contact Name <span class="required-mark" aria-hidden="true">*</span></label>
                   <input type="text" id="bh-landlord" name="landlord_name" maxlength="100" placeholder="e.g. Maria Santos" required>
                 </div>
                 <div class="form-field">
-                  <label for="bh-phone">Contact Number *</label>
+                  <label for="bh-phone">Contact Number <span class="required-mark" aria-hidden="true">*</span></label>
                   <input type="tel" id="bh-phone" name="landlord_phone" maxlength="20" placeholder="e.g. 0917-555-0192" required>
                 </div>
                 <div class="form-field bh-span-2">

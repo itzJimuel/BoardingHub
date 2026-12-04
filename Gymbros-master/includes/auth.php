@@ -3,7 +3,47 @@ class Auth
 {
   public static function isLoggedIn()
   {
+    if (!isset($_SESSION['user']) || empty($_SESSION['user'])) return false;
+    self::refreshSessionUser();
     return isset($_SESSION['user']) && !empty($_SESSION['user']);
+  }
+
+  /**
+   * Once per request, reloads the signed-in account from the database so a
+   * block, demotion, role change or deletion takes effect right away instead
+   * of at the next login. An account that may no longer sign in is signed out.
+   */
+  private static function refreshSessionUser()
+  {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+
+    $id = $_SESSION['user']['id_number'] ?? '';
+    $conn = (new Database())->getConnection();
+    $stmt = $conn->prepare("SELECT * FROM users WHERE id_number = ? LIMIT 1");
+    $stmt->bind_param("s", $id);
+    $stmt->execute();
+    $fresh = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    // Same rule as login.php: only approved accounts may be signed in
+    if (!$fresh || ($fresh['status'] ?? '') !== 'approved') {
+      if (isset($_SESSION['login_log_id'])) {
+        $logId = (int)$_SESSION['login_log_id'];
+        $out = $conn->prepare("UPDATE login_logs SET time_out = NOW() WHERE id = ? AND time_out IS NULL");
+        $out->bind_param("i", $logId);
+        $out->execute();
+        $out->close();
+      }
+      $reason = !$fresh ? 'deleted' : $fresh['status'];
+      $_SESSION = [];
+      $_SESSION['forced_logout'] = $reason;
+      return;
+    }
+
+    unset($fresh['password_hash']);
+    $_SESSION['user'] = array_merge($_SESSION['user'], $fresh);
   }
 
   public static function authenticate($username, $password)

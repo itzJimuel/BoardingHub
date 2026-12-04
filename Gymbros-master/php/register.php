@@ -367,7 +367,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                     <div class="row">
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">First Name <span class="required">*</span></label>
+                                <label class="form-label">First Name <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-signature input-icon"></i>
                                     <input type="text" name="first_name" class="form-input"
@@ -393,7 +393,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                     <div class="row">
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Last Name <span class="required">*</span></label>
+                                <label class="form-label">Last Name <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-signature input-icon"></i>
                                     <input type="text" name="last_name" class="form-input" placeholder="Enter last name"
@@ -426,7 +426,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                     <div class="row">
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Birthdate <span class="required">*</span></label>
+                                <label class="form-label">Birthdate <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-calendar input-icon"></i>
                                     <input type="date" name="birthdate" class="form-input" id="birthdate" required max="<?php echo htmlspecialchars($birthdate_max); ?>"
@@ -450,7 +450,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                     <div class="row">
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Email Address <span class="required">*</span></label>
+                                <label class="form-label">Email Address <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-envelope input-icon"></i>
                                     <input type="email" name="email" class="form-input" placeholder="Enter your email"
@@ -461,7 +461,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                         </div>
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Sex <span class="required">*</span></label>
+                                <label class="form-label">Sex <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-venus-mars input-icon"></i>
                                     <select name="sex" class="form-input" required>
@@ -494,7 +494,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                     <div class="row">
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Province <span class="required">*</span></label>
+                                <label class="form-label">Province <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-globe input-icon"></i>
                                     <input type="text" name="province" class="form-input" placeholder="Search province, e.g. Agusan del Sur"
@@ -505,7 +505,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                         </div>
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">City/Municipality <span class="required">*</span></label>
+                                <label class="form-label">City/Municipality <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-city input-icon"></i>
                                     <input type="text" name="city_municipality" class="form-input"
@@ -521,7 +521,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                     <div class="row">
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Barangay <span class="required">*</span></label>
+                                <label class="form-label">Barangay <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-map-marked input-icon"></i>
                                     <input type="text" name="barangay" class="form-input" placeholder="Search barangay"
@@ -532,7 +532,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                         </div>
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Purok/Street <span class="required">*</span></label>
+                                <label class="form-label">Purok/Street <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-road input-icon"></i>
                                     <input type="text" name="purok_street" class="form-input"
@@ -548,7 +548,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                     <div class="row">
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Country <span class="required">*</span></label>
+                                <label class="form-label">Country <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-globe-americas input-icon"></i>
                                     <input type="text" name="country" class="form-input" placeholder="Enter country"
@@ -559,7 +559,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                         </div>
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Zip Code <span class="required">*</span></label>
+                                <label class="form-label">Zip Code <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-map-pin input-icon"></i>
                                     <input type="text" name="zip_code" class="form-input"
@@ -575,7 +575,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                     <div class="form-section">
 
                         <div class="form-group">
-                            <label class="form-label">Username <span class="required">*</span></label>
+                            <label class="form-label">Username <span class="required-mark" aria-hidden="true">*</span></label>
                             <div class="input-with-icon">
                                 <i class="fas fa-user input-icon"></i>
                                 <input type="text" name="username" class="form-input" placeholder="Choose a username"
@@ -589,30 +589,28 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                         <div class="row">
                             <div class="col">
                                 <div class="form-group">
-                                    <label class="form-label">Password <span class="required">*</span></label>
+                                    <label class="form-label">Password <span class="required-mark" aria-hidden="true">*</span></label>
                                     <div class="input-with-icon">
                                         <i class="fas fa-key input-icon"></i>
-                                        <input type="password" name="password" id="password" class="form-input"
-                                            placeholder="Create a password" required oninput="validatePasswordStrength()">
+                                        <input type="password" name="password" id="password" data-strength-meter class="form-input"
+                                            placeholder="Create a password" required>
                                         <span class="password-toggle" onclick="togglePassword('password')">
                                             <i class="fas fa-eye" id="password-icon"></i>
                                         </span>
                                     </div>
-                                    <div class="password-strength" id="password-strength"></div>
                                 </div>
                             </div>
                             <div class="col">
                                 <div class="form-group">
-                                    <label class="form-label">Confirm Password <span class="required">*</span></label>
+                                    <label class="form-label">Confirm Password <span class="required-mark" aria-hidden="true">*</span></label>
                                     <div class="input-with-icon">
                                         <i class="fas fa-key input-icon"></i>
-                                        <input type="password" name="confirm_password" class="form-input" id="confirm_password"
+                                        <input type="password" name="confirm_password" class="form-input" id="confirm_password" data-match-for="password"
                                             placeholder="Re-enter password" required onblur="validatePasswordMatch()">
                                         <span class="password-toggle" onclick="togglePassword('confirm_password')">
                                             <i class="fas fa-eye" id="confirm_password-icon"></i>
                                         </span>
                                     </div>
-                                    <div class="password-match" id="password-match" style="display:none;"></div>
                                 </div>
                             </div>
                         </div>
@@ -638,7 +636,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                     <div class="row">
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Security Question 1 <span class="required">*</span></label>
+                                <label class="form-label">Security Question 1 <span class="required-mark" aria-hidden="true">*</span></label>
                                 <select name="security_question1" class="form-input" required>
                                     <option value="">Select a question</option>
                                     <?php foreach (Security::SECURITY_QUESTIONS as $q): ?>
@@ -649,7 +647,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                         </div>
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Your Answer <span class="required">*</span></label>
+                                <label class="form-label">Your Answer <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-key input-icon"></i>
                                     <input type="password" name="security_answer1" id="security_answer1" class="form-input" placeholder="Enter your answer" required value="<?php echo isset($_POST['security_answer1']) ? htmlspecialchars($_POST['security_answer1']) : ''; ?>">
@@ -665,7 +663,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                     <div class="row">
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Security Question 2 <span class="required">*</span></label>
+                                <label class="form-label">Security Question 2 <span class="required-mark" aria-hidden="true">*</span></label>
                                 <select name="security_question2" class="form-input" required>
                                     <option value="">Select a question</option>
                                     <?php foreach (Security::SECURITY_QUESTIONS as $q): ?>
@@ -676,7 +674,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                         </div>
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Your Answer <span class="required">*</span></label>
+                                <label class="form-label">Your Answer <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-key input-icon"></i>
                                     <input type="password" name="security_answer2" id="security_answer2" class="form-input" placeholder="Enter your answer" required value="<?php echo isset($_POST['security_answer2']) ? htmlspecialchars($_POST['security_answer2']) : ''; ?>">
@@ -692,7 +690,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                     <div class="row">
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Security Question 3 <span class="required">*</span></label>
+                                <label class="form-label">Security Question 3 <span class="required-mark" aria-hidden="true">*</span></label>
                                 <select name="security_question3" class="form-input" required>
                                     <option value="">Select a question</option>
                                     <?php foreach (Security::SECURITY_QUESTIONS as $q): ?>
@@ -703,7 +701,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                         </div>
                         <div class="col">
                             <div class="form-group">
-                                <label class="form-label">Your Answer <span class="required">*</span></label>
+                                <label class="form-label">Your Answer <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-key input-icon"></i>
                                     <input type="password" name="security_answer3" id="security_answer3" class="form-input" placeholder="Enter your answer" required value="<?php echo isset($_POST['security_answer3']) ? htmlspecialchars($_POST['security_answer3']) : ''; ?>">
@@ -754,6 +752,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
     })();
     </script>
     <script src="../js/address_autocomplete.js?v=<?php echo filemtime(__DIR__ . '/../js/address_autocomplete.js'); ?>"></script>
+<script src="../js/password_strength.js?v=<?php echo filemtime(__DIR__ . '/../js/password_strength.js'); ?>"></script>
     <footer style="margin-top:40px;padding:16px 0;text-align:center;color:#94a3b8;font-family:'Plus Jakarta Sans',sans-serif;border-top:1px solid rgba(255,255,255,0.1);">
         &copy; <?php echo date('Y'); ?> BoardingHub. All rights reserved.
     </footer>

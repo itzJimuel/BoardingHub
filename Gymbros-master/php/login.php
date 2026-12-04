@@ -11,6 +11,18 @@ if (Auth::isLoggedIn()) {
 }
 
 $errors = [];
+
+// Signed out automatically because the account changed while it was in use
+if (!empty($_SESSION['forced_logout'])) {
+    $forcedMessages = [
+        'blocked' => 'You were signed out because your account has been blocked by an administrator.',
+        'deactivated' => 'You were signed out because this Super Admin account is now deactivated.',
+        'pending' => 'You were signed out because your account is pending approval.',
+        'deleted' => 'You were signed out because your account no longer exists.'
+    ];
+    $errors[] = $forcedMessages[$_SESSION['forced_logout']] ?? 'You were signed out because your account can no longer sign in.';
+    unset($_SESSION['forced_logout']);
+}
 $loginAttempts = 0;
 $lockoutTime = 0;
 $showForgotPassword = false;
@@ -219,7 +231,7 @@ $csrf_token = Security::generateCSRFToken();
             <input type="hidden" id="login_attempts" value="<?php echo $loginAttempts; ?>">
 
             <div class="form-group">
-                <label class="form-label">Username</label>
+                <label class="form-label">Username <span class="required-mark" aria-hidden="true">*</span></label>
                 <div class="input-with-icon">
                     <i class="fas fa-user input-icon"></i>
                     <input type="text" name="username" id="username" class="form-input"
@@ -229,7 +241,7 @@ $csrf_token = Security::generateCSRFToken();
             </div>
 
             <div class="form-group">
-                <label class="form-label">Password</label>
+                <label class="form-label">Password <span class="required-mark" aria-hidden="true">*</span></label>
                 <div class="input-with-icon">
                     <i class="fas fa-key input-icon"></i>
                     <input type="password" name="password" id="password" class="form-input"
@@ -248,7 +260,7 @@ $csrf_token = Security::generateCSRFToken();
 
             <div class="forgot-password" style="margin-top: 15px; text-align: center;">
                 <a href="forgot-password.php" id="forgot-password-link" style="color: #60a5fa; font-size: 13.5px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
-                    <i class="fas fa-key"></i> Forgot Password? (Recover with OTP)
+                    <i class="fas fa-key"></i> Forgot Password?
                 </a>
             </div>
 

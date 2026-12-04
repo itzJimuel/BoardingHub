@@ -792,11 +792,11 @@ if ($res && $res->num_rows > 0) {
 
       <div class="rd-row">
         <div class="form-field">
-          <label for="reserve-date">Move-in date</label>
+          <label for="reserve-date">Move-in date <span class="required-mark" aria-hidden="true">*</span></label>
           <input type="date" id="reserve-date" name="target_move_in_date" autofocus required min="<?php echo date('Y-m-d'); ?>" value="<?php echo date('Y-m-d', strtotime('+3 days')); ?>">
         </div>
         <div class="form-field">
-          <label for="reserve-phone">Contact number</label>
+          <label for="reserve-phone">Contact number <span class="required-mark" aria-hidden="true">*</span></label>
           <input type="tel" id="reserve-phone" name="contact_phone" autocomplete="tel" placeholder="0917 000 0000" value="<?php echo htmlspecialchars($user['phone_number'] ?? ''); ?>" required>
         </div>
       </div>

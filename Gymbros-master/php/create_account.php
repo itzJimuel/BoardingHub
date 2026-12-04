@@ -101,10 +101,22 @@ $csrfToken = Security::generateCSRFToken();
               <?php endif; ?>
             </a>
           </li>
-          <li>
-            <a href="privileges.php">
-              <i class="fas fa-user-shield"></i> <span>Privileges</span>
-            </a>
+          <?php $onPriv = basename($_SERVER['PHP_SELF']) === 'privileges.php'; $privSub = ($_GET['view'] ?? '') === 'roster' ? 'roster' : 'studio'; ?>
+          <li class="nav-group">
+            <?php if (!empty($isSuperAdmin)): ?>
+              <!-- Privileges opens into its two pages -->
+              <details <?php echo $onPriv ? 'open' : ''; ?>>
+                <summary class="<?php echo $onPriv ? 'is-current' : ''; ?>">
+                  <i class="fas fa-user-shield"></i> <span>Privileges</span> <i class="fas fa-chevron-down nav-caret" aria-hidden="true"></i>
+                </summary>
+                <ul class="nav-sub">
+                  <li><a href="privileges.php?view=studio" class="<?php echo $onPriv && $privSub === 'studio' ? 'active' : ''; ?>"><i class="fas fa-sliders"></i> <span>Privileges Studio</span></a></li>
+                  <li><a href="privileges.php?view=roster" class="<?php echo $onPriv && $privSub === 'roster' ? 'active' : ''; ?>"><i class="fas fa-table-list"></i> <span>Capability Roster</span></a></li>
+                </ul>
+              </details>
+            <?php else: ?>
+              <a href="privileges.php" class="<?php echo $onPriv ? 'active' : ''; ?>"><i class="fas fa-user-shield"></i> <span>Privileges</span></a>
+            <?php endif; ?>
           </li>
           <li>
             <a href="create_account.php" class="active">
@@ -154,29 +166,32 @@ $csrfToken = Security::generateCSRFToken();
             </a>
           </div>
           <!-- Essential Rules Box -->
-          <div style="background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.25); border-radius: 12px; padding: 16px 20px; margin-bottom: 25px;">
-            <h4 style="color: var(--accent); font-size: 15px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; gap: 8px;">
+          <!-- Folded by default to keep each step on one screen; field errors repeat the rule that was broken -->
+          <details class="create-rules" style="background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.25); border-radius: 12px; padding: 12px 20px; margin-bottom: 22px;">
+            <summary style="color: var(--accent); font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; cursor: pointer;">
               <i class="fas fa-shield-alt"></i> Essential Administrator Account Rules
-            </h4>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; font-size: 12px; color: #cbd5e1;">
+              <span style="margin-left: auto; font-size: 12px; font-weight: 600; color: #94a3b8;">Click to view</span>
+            </summary>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; font-size: 12px; color: #cbd5e1; margin-top: 10px;">
               <div><i class="fas fa-id-badge" style="color: #60a5fa;"></i> <strong>Employee ID:</strong> Assigned automatically (YYYY-NNNN)</div>
               <div><i class="fas fa-user-check" style="color: #60a5fa;"></i> <strong>Username:</strong> 3-20 characters: letters, numbers, . _ - @ ! # $ *</div>
               <div><i class="fas fa-font" style="color: #60a5fa;"></i> <strong>Names:</strong> Start with a capital letter, letters only (no numbers)</div>
-              <div><i class="fas fa-key" style="color: #60a5fa;"></i> <strong>Password:</strong> Auto-generated & emailed to the account holder</div>
+              <div><i class="fas fa-key" style="color: #60a5fa;"></i> <strong>Password:</strong> Auto-generated & emailed; they set their own and 3 security questions at first login</div>
               <div><i class="fas fa-birthday-cake" style="color: #60a5fa;"></i> <strong>Age Requirement:</strong> Minimum 18 years old</div>
               <div><i class="fas fa-envelope" style="color: #60a5fa;"></i> <strong>Email Address:</strong> Valid & unique email address</div>
             </div>
-          </div>
+          </details>
 
-          <!-- Auto-Generated Password Notice -->
-          <div style="background: rgba(59, 130, 246, 0.08); border: 1px solid rgba(59, 130, 246, 0.25); border-radius: 12px; padding: 14px 20px; margin-bottom: 25px; display: flex; align-items: center; gap: 12px;">
-            <i class="fas fa-shield-alt" style="color: #60a5fa; font-size: 18px; flex-shrink: 0;"></i>
-            <p style="margin: 0; font-size: 12.5px; color: #cbd5e1; line-height: 1.5;">
-              A secure temporary password will be generated automatically and emailed to the account holder. They will be required to set their own password and configure 3 security questions the first time they log in.
-            </p>
-          </div>
+          <!-- Steps are checked by admin.js, so the browser's own validation is off (it can't focus hidden steps) -->
+          <form id="form-create-account" onsubmit="submitCreateAccountForm(event)" novalidate>
+            <ol class="create-steps" id="create-steps" aria-label="Create account steps">
+              <li data-step-ref="account"><span class="create-step-num">1</span> Account</li>
+              <li data-step-ref="privileges"><span class="create-step-num">2</span> Privileges</li>
+            </ol>
 
-          <form id="form-create-account" onsubmit="submitCreateAccountForm(event)">
+            <p class="ac-help" style="margin: 0 0 14px;"><i class="fas fa-circle-info"></i> The user fills in their own email, personal info and address the first time they sign in.</p>
+
+            <section class="create-step" data-step="account">
             <div class="form-grid">
               <div class="form-field">
                 <label><i class="fas fa-id-card" style="color: var(--accent);"></i> Employee ID / Account ID</label>
@@ -185,12 +200,12 @@ $csrfToken = Security::generateCSRFToken();
               </div>
 
               <div class="form-field">
-                <label><i class="fas fa-user" style="color: var(--accent);"></i> Username *</label>
+                <label><i class="fas fa-user" style="color: var(--accent);"></i> Username <span class="required-mark" aria-hidden="true">*</span></label>
                 <input type="text" id="create-username" placeholder="Enter username" required>
               </div>
 
               <div class="form-field">
-                <label><i class="fas fa-user-shield" style="color: var(--accent);"></i> Account Role *</label>
+                <label><i class="fas fa-user-shield" style="color: var(--accent);"></i> Account Role <span class="required-mark" aria-hidden="true">*</span></label>
                 <select id="create-role" onchange="handleCreateRoleChange(this.value)" required>
                   <option value="admin" selected>Administrator</option>
                   <option value="superadmin" <?php echo $superAdminLimitReached ? 'disabled' : ''; ?>>Super Administrator<?php echo $superAdminLimitReached ? ' (limit reached)' : ''; ?></option>
@@ -202,83 +217,19 @@ $csrfToken = Security::generateCSRFToken();
               </div>
 
               <div class="form-field">
-                <label><i class="fas fa-toggle-on" style="color: var(--accent);"></i> Initial Status *</label>
+                <label><i class="fas fa-toggle-on" style="color: var(--accent);"></i> Initial Status <span class="required-mark" aria-hidden="true">*</span></label>
                 <select id="create-status" required>
                   <option value="approved" selected>Approved (Active)</option>
                   <option value="pending">Pending Approval</option>
                   <option value="blocked">Blocked</option>
                 </select>
               </div>
-
-              <div class="form-field">
-                <label>First Name *</label>
-                <input type="text" id="create-firstname" placeholder="First Name" required>
-              </div>
-
-              <div class="form-field">
-                <label>Middle Name</label>
-                <input type="text" id="create-middlename" placeholder="Middle Name">
-              </div>
-
-              <div class="form-field">
-                <label>Last Name *</label>
-                <input type="text" id="create-lastname" placeholder="Last Name" required>
-              </div>
-
-              <div class="form-field">
-                <label>Extension Name</label>
-                <input type="text" id="create-extension" placeholder="e.g. Jr, Sr, III">
-              </div>
-
-              <div class="form-field">
-                <label><i class="fas fa-envelope" style="color: var(--accent);"></i> Email Address *</label>
-                <input type="email" id="create-email" placeholder="email@example.com" required>
-              </div>
-
-              <div class="form-field">
-                <label><i class="fas fa-calendar" style="color: var(--accent);"></i> Birthdate *</label>
-                <input type="date" id="create-birthdate" required>
-              </div>
-
-              <div class="form-field">
-                <label>Sex</label>
-                <select id="create-sex">
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-
-              <p class="ac-help" style="grid-column: 1 / -1;"><i class="fas fa-lightbulb"></i> Address: start typing and pick from the list. Choose the Province first, then City/Municipality, then Barangay.</p>
-
-              <div class="form-field">
-                <label>Province</label>
-                <input type="text" id="create-province" data-address="province" placeholder="Search province, e.g. Agusan del Sur" autocomplete="off">
-              </div>
-
-              <div class="form-field">
-                <label>City / Municipality</label>
-                <input type="text" id="create-city" data-address="city" placeholder="Search city or municipality" autocomplete="off">
-              </div>
-
-              <div class="form-field">
-                <label>Barangay</label>
-                <input type="text" id="create-barangay" data-address="barangay" placeholder="Search barangay" autocomplete="off">
-              </div>
-
-              <div class="form-field">
-                <label>Purok / Street</label>
-                <input type="text" id="create-purok" placeholder="e.g. Purok 3, Rizal St.">
-              </div>
-
-              <div class="form-field">
-                <label>Zip Code</label>
-                <input type="text" id="create-zip" placeholder="Zip Code">
-              </div>
             </div>
+            </section>
 
-            <!-- Initial Administrative Privileges (Automatically Configured) -->
-            <div id="create-privileges-section" style="margin-top: 25px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.1);">
+            <!-- Initial Administrative Privileges: its own step, used only for Administrator accounts -->
+            <section class="create-step" data-step="privileges" hidden>
+            <div id="create-privileges-section">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
                 <div>
                   <h4 style="color: var(--accent); font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
@@ -307,6 +258,7 @@ $csrfToken = Security::generateCSRFToken();
                 <label class="privilege-item"><input type="checkbox" id="create_priv_can_manage_classes" checked><div><strong>Manage Classes</strong><div style="font-size: 11px; color: #94a3b8;">Schedules & trainers</div></div></label>
                 <label class="privilege-item"><input type="checkbox" id="create_priv_can_manage_bookings" checked><div><strong>Manage Bookings</strong><div style="font-size: 11px; color: #94a3b8;">Class reservations</div></div></label>              </div>
             </div>
+            </section>
 
             <script>
               const DEFAULT_ADMIN_PRIVILEGE_KEYS = [
@@ -364,11 +316,16 @@ $csrfToken = Security::generateCSRFToken();
               });
             </script>
 
-            <div style="margin-top: 30px; display: flex; justify-content: flex-end; gap: 15px;">
-              <a href="dashboard.php" class="btn-secondary-action">Cancel</a>
-              <button type="submit" class="btn-primary-action" style="padding: 12px 25px; font-size: 15px;">
-                <i class="fas fa-plus-circle"></i> Create Account Now
-              </button>
+            <div class="create-step-nav">
+              <div>
+                <a href="dashboard.php" class="btn-secondary-action" data-create-cancel>Cancel</a>
+                <button type="button" class="btn-secondary-action" data-create-back hidden><i class="fas fa-arrow-left"></i> Back</button>
+              </div>
+              <div class="create-step-nav-right">
+                <span class="create-step-count" id="create-step-count" aria-live="polite"></span>
+                <button type="button" class="btn-primary-action" data-create-next>Next <i class="fas fa-arrow-right"></i></button>
+                <button type="submit" class="btn-primary-action" data-create-submit hidden><i class="fas fa-plus-circle"></i> Create Account Now</button>
+              </div>
             </div>
           </form>
         </div>
@@ -385,7 +342,6 @@ $csrfToken = Security::generateCSRFToken();
 
   <script src="../js/loader.js?v=<?php echo time(); ?>"></script>
   <script src="../js/admin.js?v=<?php echo time(); ?>"></script>
-  <script src="../js/address_autocomplete.js?v=<?php echo filemtime(__DIR__ . '/../js/address_autocomplete.js'); ?>"></script>
 </body>
 
 </html>

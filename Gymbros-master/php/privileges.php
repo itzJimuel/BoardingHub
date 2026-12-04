@@ -52,6 +52,9 @@ foreach ($privilegeCategories as $cat) {
   $totalAvailablePrivileges += count($cat['items']);
 }
 
+// Privileges has two pages in the sidebar: the Studio (configure one account) and the Roster (all accounts)
+$privView = ($_GET['view'] ?? '') === 'roster' ? 'roster' : 'studio';
+
 // Current user privileges
 $myPrivileges = [];
 if ($isSuperAdmin) {
@@ -188,10 +191,22 @@ $csrfToken = Security::generateCSRFToken();
               <?php endif; ?>
             </a>
           </li>
-          <li>
-            <a href="privileges.php" class="active">
-              <i class="fas fa-user-shield"></i> <span>Privileges</span>
-            </a>
+          <?php $onPriv = basename($_SERVER['PHP_SELF']) === 'privileges.php'; $privSub = ($_GET['view'] ?? '') === 'roster' ? 'roster' : 'studio'; ?>
+          <li class="nav-group">
+            <?php if (!empty($isSuperAdmin)): ?>
+              <!-- Privileges opens into its two pages -->
+              <details <?php echo $onPriv ? 'open' : ''; ?>>
+                <summary class="<?php echo $onPriv ? 'is-current' : ''; ?>">
+                  <i class="fas fa-user-shield"></i> <span>Privileges</span> <i class="fas fa-chevron-down nav-caret" aria-hidden="true"></i>
+                </summary>
+                <ul class="nav-sub">
+                  <li><a href="privileges.php?view=studio" class="<?php echo $onPriv && $privSub === 'studio' ? 'active' : ''; ?>"><i class="fas fa-sliders"></i> <span>Privileges Studio</span></a></li>
+                  <li><a href="privileges.php?view=roster" class="<?php echo $onPriv && $privSub === 'roster' ? 'active' : ''; ?>"><i class="fas fa-table-list"></i> <span>Capability Roster</span></a></li>
+                </ul>
+              </details>
+            <?php else: ?>
+              <a href="privileges.php" class="<?php echo $onPriv ? 'active' : ''; ?>"><i class="fas fa-user-shield"></i> <span>Privileges</span></a>
+            <?php endif; ?>
           </li>
           <?php if ($isSuperAdmin): ?>
             <li>
@@ -308,6 +323,7 @@ $csrfToken = Security::generateCSRFToken();
           </div>
         </div>
 
+        <?php if ($privView === 'studio'): ?>
         <!-- MAIN TWO-COLUMN STUDIO LAYOUT -->
         <div class="privilege-studio-layout">
           
@@ -365,7 +381,7 @@ $csrfToken = Security::generateCSRFToken();
                 <div class="empty-prompt">
                   <i class="fas fa-user-circle"></i>
                   <h4>No Account Selected</h4>
-                  <p>Choose an account above or click "Configure" in the matrix table below.</p>
+                  <p>Choose an account above, or click "Configure" in the Capability Roster.</p>
                 </div>
 
                 <div class="active-profile-content hidden" id="active-profile-details">
@@ -563,8 +579,11 @@ $csrfToken = Security::generateCSRFToken();
 
         </div>
 
-        <!-- BOTTOM SECTION: COMPLETE PRIVILEGES MATRIX & ROSTER TABLE -->
-        <div class="admin-table-card" style="margin-top: 30px;">
+        <?php endif; ?>
+
+        <?php if ($privView === 'roster'): ?>
+        <!-- COMPLETE PRIVILEGES MATRIX & ROSTER TABLE -->
+        <div class="admin-table-card">
           <div class="table-card-header">
             <div>
               <h3><i class="fas fa-table-list"></i> Accounts Capability Roster & Matrix</h3>
@@ -702,7 +721,7 @@ $csrfToken = Security::generateCSRFToken();
                     </td>
                     <td style="text-align: center;">
                       <?php if ($u['role'] !== 'superadmin'): ?>
-                        <button type="button" class="btn-configure-priv" onclick="loadUserIntoStudio('<?php echo htmlspecialchars($u['id_number']); ?>')" title="Configure Privileges">
+                        <button type="button" class="btn-configure-priv" onclick="window.location.href = 'privileges.php?view=studio&amp;user=<?php echo urlencode($u['id_number']); ?>'" title="Configure Privileges">
                           <i class="fas fa-sliders-h"></i> Configure
                         </button>
                       <?php else: ?>
@@ -717,6 +736,7 @@ $csrfToken = Security::generateCSRFToken();
             </table>
           </div>
         </div>
+        <?php endif; ?>
 
         <?php else: ?>
           <!-- ==========================================================================
@@ -876,6 +896,12 @@ $csrfToken = Security::generateCSRFToken();
       }
     </script>
     <script src="../js/admin.js?v=<?php echo time(); ?>"></script>
+    <?php if ($privView === 'studio' && !empty($_GET['user'])): ?>
+      <script>
+        // Opened from "Configure" in the Capability Roster: load that account straight away
+        document.addEventListener('DOMContentLoaded', () => loadUserIntoStudio(<?php echo json_encode((string)$_GET['user']); ?>));
+      </script>
+    <?php endif; ?>
   <?php endif; ?>
 </body>
 </html>

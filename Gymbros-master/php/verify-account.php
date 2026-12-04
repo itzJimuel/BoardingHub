@@ -138,7 +138,7 @@ $csrf_token = Security::generateCSRFToken();
       <input type="hidden" name="csrf_token" value="<?php echo $csrf_token; ?>">
       <input type="hidden" name="action" value="verify">
       <div class="form-group">
-        <label class="form-label">One-Time PIN</label>
+        <label class="form-label">One-Time PIN <span class="required-mark" aria-hidden="true">*</span></label>
         <div class="otp-input-wrapper">
           <input type="text" name="otp_code" class="otp-box" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" placeholder="------" autocomplete="one-time-code" required autofocus>
         </div>
