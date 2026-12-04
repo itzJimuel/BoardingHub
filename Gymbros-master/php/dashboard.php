@@ -27,16 +27,36 @@ $conn = $db->getConnection();
 $directoryUsers = [];
 $totalAccounts = 0;
 $matchingAccounts = 0;
-$accountsPerPage = 10;
+$accountsPerPage = 6;
 $accountsPage = max(1, (int)($_GET['page'] ?? 1));
 $accountsTotalPages = 1;
 $accountsOffset = 0;
 $accountSearch = trim($_GET['search'] ?? '');
+// Filter bar: Employee ID, role and status (only values from these lists are used)
+$accountIdFilter = trim($_GET['id'] ?? '');
+$roleOptions = $isSuperAdmin ? ['superadmin' => 'Super Admin', 'admin' => 'Admin', 'user' => 'Resident'] : ['admin' => 'Admin', 'user' => 'Resident'];
+$statusOptions = ['approved' => 'Active', 'pending' => 'Pending', 'blocked' => 'Blocked'];
+if ($isSuperAdmin) $statusOptions['deactivated'] = 'Deactivated';
+$accountRole = isset($roleOptions[$_GET['role'] ?? '']) ? $_GET['role'] : '';
+$accountStatus = isset($statusOptions[$_GET['status'] ?? '']) ? $_GET['status'] : '';
 
-// Accounts directory link that keeps the current search
-function accountsPageUrl($page, $search)
+// Filters behind the clickable stat cards; the SQL is fixed here, never taken from the URL
+$accountFilters = [
+  'pending' => ['label' => 'Pending Users', 'sql' => "status = 'pending'"],
+  'staff' => ['label' => $isSuperAdmin ? 'Admins & Super Admins' : 'Administrators', 'sql' => "role IN ('admin', 'superadmin')"],
+  'blocked' => ['label' => 'Blocked Accounts', 'sql' => "status = 'blocked'"],
+];
+$accountFilter = isset($accountFilters[$_GET['filter'] ?? '']) ? $_GET['filter'] : '';
+$filterCounts = ['all' => 0, 'pending' => 0, 'staff' => 0, 'blocked' => 0];
+
+// Accounts directory link that keeps the current search, card filter and filter-bar values
+function accountsPageUrl($page, $search, $filter = '')
 {
-  $params = array_filter(['search' => $search, 'page' => $page > 1 ? $page : ''], fn($v) => $v !== '');
+  global $accountIdFilter, $accountRole, $accountStatus;
+  $params = array_filter([
+    'filter' => $filter, 'id' => $accountIdFilter, 'role' => $accountRole, 'status' => $accountStatus,
+    'search' => $search, 'page' => $page > 1 ? $page : ''
+  ], fn($v) => $v !== '');
   return 'dashboard.php' . ($params ? '?' . http_build_query($params) : '');
 }
 
@@ -110,16 +130,39 @@ if ($isAdmin) {
     }
   }
 
-  // Accounts directory: 10 per page, searchable by Employee ID, name, username or email
+  // Accounts directory: 6 per page, searchable by Employee ID, name, username or email
   $accountScope = $isSuperAdmin ? "1=1" : "role != 'superadmin'";
-  $resTotal = $conn->query("SELECT COUNT(*) AS total FROM users WHERE $accountScope");
-  $totalAccounts = $resTotal ? (int)$resTotal->fetch_assoc()['total'] : 0;
+  // Card counts use the same scope as the list, so a card's number matches what clicking it shows
+  $countSql = "SELECT COUNT(*) AS `all`";
+  foreach ($accountFilters as $key => $f) {
+    $countSql .= ", COALESCE(SUM({$f['sql']}), 0) AS `$key`";
+  }
+  $resCounts = $conn->query("$countSql FROM users WHERE $accountScope");
+  if ($resCounts) {
+    $filterCounts = array_map('intval', $resCounts->fetch_assoc());
+  }
+  $totalAccounts = $filterCounts['all'];
 
   $searchSql = '';
   $searchParams = [];
   if ($accountSearch !== '') {
-    $searchSql = " AND (id_number LIKE ? OR username LIKE ? OR email LIKE ? OR CONCAT_WS(' ', first_name, middle_name, last_name) LIKE ? OR CONCAT(first_name, ' ', last_name) LIKE ?)";
-    $searchParams = array_fill(0, 5, '%' . $accountSearch . '%');
+    $searchSql = " AND (username LIKE ? OR email LIKE ? OR CONCAT_WS(' ', first_name, middle_name, last_name) LIKE ? OR CONCAT(first_name, ' ', last_name) LIKE ?)";
+    $searchParams = array_fill(0, 4, '%' . $accountSearch . '%');
+  }
+  if ($accountIdFilter !== '') {
+    $searchSql .= " AND id_number LIKE ?";
+    $searchParams[] = '%' . $accountIdFilter . '%';
+  }
+  if ($accountRole !== '') {
+    $searchSql .= " AND role = ?";
+    $searchParams[] = $accountRole;
+  }
+  if ($accountStatus !== '') {
+    $searchSql .= " AND status = ?";
+    $searchParams[] = $accountStatus;
+  }
+  if ($accountFilter !== '') {
+    $searchSql .= " AND (" . $accountFilters[$accountFilter]['sql'] . ")";
   }
 
   $stmtCount = $conn->prepare("SELECT COUNT(*) AS total FROM users WHERE $accountScope$searchSql");
@@ -299,11 +342,23 @@ $csrfToken = Security::generateCSRFToken();
                 <?php endif; ?>
               </a>
             </li>
-            <li>
-              <a href="privileges.php">
-                <i class="fas fa-user-shield"></i> <span>Privileges</span>
-              </a>
-            </li>
+            <?php $onPriv = basename($_SERVER['PHP_SELF']) === 'privileges.php'; $privSub = ($_GET['view'] ?? '') === 'roster' ? 'roster' : 'studio'; ?>
+          <li class="nav-group">
+            <?php if (!empty($isSuperAdmin)): ?>
+              <!-- Privileges opens into its two pages -->
+              <details <?php echo $onPriv ? 'open' : ''; ?>>
+                <summary class="<?php echo $onPriv ? 'is-current' : ''; ?>">
+                  <i class="fas fa-user-shield"></i> <span>Privileges</span> <i class="fas fa-chevron-down nav-caret" aria-hidden="true"></i>
+                </summary>
+                <ul class="nav-sub">
+                  <li><a href="privileges.php?view=studio" class="<?php echo $onPriv && $privSub === 'studio' ? 'active' : ''; ?>"><i class="fas fa-sliders"></i> <span>Privileges Studio</span></a></li>
+                  <li><a href="privileges.php?view=roster" class="<?php echo $onPriv && $privSub === 'roster' ? 'active' : ''; ?>"><i class="fas fa-table-list"></i> <span>Capability Roster</span></a></li>
+                </ul>
+              </details>
+            <?php else: ?>
+              <a href="privileges.php" class="<?php echo $onPriv ? 'active' : ''; ?>"><i class="fas fa-user-shield"></i> <span>Privileges</span></a>
+            <?php endif; ?>
+          </li>
             <?php if ($isSuperAdmin): ?>
               <li>
                 <a href="create_account.php">
@@ -406,38 +461,33 @@ $csrfToken = Security::generateCSRFToken();
                 <p>Approve, block and update resident and staff accounts. Filter by Employee ID, name, username or email.</p>
               </div>
 
+              <!-- Each card filters the directory below; clicking the selected card shows everyone again -->
               <div class="admin-stat-pills">
-                <div class="stat-pill pill-users">
+                <a href="<?php echo htmlspecialchars(accountsPageUrl(1, $accountSearch)); ?>" class="stat-pill pill-users stat-pill-link <?php echo $accountFilter === '' ? 'is-active' : ''; ?>" <?php echo $accountFilter === '' ? 'aria-current="true"' : ''; ?> title="Show all accounts">
                   <i class="fas fa-users"></i>
                   <div class="stat-pill-info">
                     <div class="num"><?php echo $totalAccounts; ?></div>
                     <div class="lbl">Registered Accounts</div>
                   </div>
-                </div>
+                </a>
 
-                <div class="stat-pill pill-pending">
-                  <i class="fas fa-user-clock"></i>
-                  <div class="stat-pill-info">
-                    <div class="num"><?php echo $stats['pending_count']; ?></div>
-                    <div class="lbl">Pending Users</div>
-                  </div>
-                </div>
-
-                <div class="stat-pill" style="border-color: rgba(139, 92, 246, 0.4); background: rgba(139, 92, 246, 0.1);">
-                  <i class="fas fa-user-shield" style="color: #c4b5fd;"></i>
-                  <div class="stat-pill-info">
-                    <div class="num" style="color: #c4b5fd;"><?php echo $stats['total_admins'] + $stats['total_superadmins']; ?></div>
-                    <div class="lbl">Admins &amp; Super Admins</div>
-                  </div>
-                </div>
-
-                <div class="stat-pill" style="border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.1);">
-                  <i class="fas fa-ban" style="color: #f87171;"></i>
-                  <div class="stat-pill-info">
-                    <div class="num" style="color: #f87171;"><?php echo $stats['blocked_count']; ?></div>
-                    <div class="lbl">Blocked Accounts</div>
-                  </div>
-                </div>
+                <?php
+                  $filterCards = [
+                    'pending' => ['class' => 'pill-pending', 'icon' => 'fa-user-clock', 'color' => ''],
+                    'staff' => ['class' => '', 'icon' => 'fa-user-shield', 'color' => '#c4b5fd'],
+                    'blocked' => ['class' => '', 'icon' => 'fa-ban', 'color' => '#f87171'],
+                  ];
+                  foreach ($filterCards as $key => $card):
+                    $isActive = $accountFilter === $key;
+                ?>
+                  <a href="<?php echo htmlspecialchars(accountsPageUrl(1, $accountSearch, $isActive ? '' : $key)); ?>" class="stat-pill stat-pill-link <?php echo $card['class']; ?> <?php echo $isActive ? 'is-active' : ''; ?>" <?php echo $isActive ? 'aria-current="true"' : ''; ?> title="<?php echo $isActive ? 'Show all accounts' : 'Show only ' . htmlspecialchars(strtolower($accountFilters[$key]['label'])); ?>">
+                    <i class="fas <?php echo $card['icon']; ?>" <?php echo $card['color'] ? 'style="color: ' . $card['color'] . ';"' : ''; ?>></i>
+                    <div class="stat-pill-info">
+                      <div class="num"><?php echo $filterCounts[$key]; ?></div>
+                      <div class="lbl"><?php echo htmlspecialchars($accountFilters[$key]['label']); ?></div>
+                    </div>
+                  </a>
+                <?php endforeach; ?>
               </div>
             <?php endif; ?>
           </div>
@@ -567,12 +617,81 @@ $csrfToken = Security::generateCSRFToken();
           <!-- USER ACCOUNTS MANAGEMENT TABLE -->
           <div class="admin-table-card">
             <div class="admin-table-card-header">
-              <h3><i class="fas fa-users-cog"></i> Resident & Staff Accounts Directory</h3>
-              <form class="table-search-box" method="get" action="dashboard.php" role="search">
-                <i class="fas fa-search"></i>
-                <input type="search" name="search" id="adminUserSearch" value="<?php echo htmlspecialchars($accountSearch); ?>" placeholder="Search Employee ID, name, username or email" title="Press Enter to search" enterkeyhint="search">
-              </form>
+              <h3>
+                <i class="fas fa-users-cog"></i> Resident & Staff Accounts Directory
+                <?php if ($accountFilter !== ''): ?>
+                  <span class="directory-filter-chip"><?php echo htmlspecialchars($accountFilters[$accountFilter]['label']); ?></span>
+                <?php endif; ?>
+              </h3>
             </div>
+
+            <!-- Filter bar: text boxes apply on Enter, dropdowns apply as soon as one is picked -->
+            <form class="account-filter-bar" method="get" action="dashboard.php" role="search">
+              <?php if ($accountFilter !== ''): ?>
+                <input type="hidden" name="filter" value="<?php echo htmlspecialchars($accountFilter); ?>">
+              <?php endif; ?>
+
+              <div class="account-filter-field">
+                <label for="filter-id"><i class="fas fa-id-badge" aria-hidden="true"></i> Employee ID Filter</label>
+                <div class="account-filter-input">
+                  <input type="search" name="id" id="filter-id" value="<?php echo htmlspecialchars($accountIdFilter); ?>" placeholder="Filter by ID (e.g. 2026-0001)" autocomplete="off" spellcheck="false" enterkeyhint="search">
+                  <?php if ($accountIdFilter !== ''): ?>
+                    <a href="<?php $keepId = $accountIdFilter; $accountIdFilter = ''; echo htmlspecialchars(accountsPageUrl(1, $accountSearch, $accountFilter)); $accountIdFilter = $keepId; ?>" class="account-filter-clear" title="Clear ID filter" aria-label="Clear ID filter">&times;</a>
+                  <?php endif; ?>
+                </div>
+              </div>
+
+              <div class="account-filter-field">
+                <label for="filter-role"><i class="fas fa-user-tag" aria-hidden="true"></i> Role</label>
+                <select name="role" id="filter-role" onchange="this.form.submit()">
+                  <option value="">All Roles</option>
+                  <?php foreach ($roleOptions as $value => $label): ?>
+                    <option value="<?php echo $value; ?>" <?php echo $accountRole === $value ? 'selected' : ''; ?>><?php echo $label; ?></option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+
+              <div class="account-filter-field">
+                <label for="filter-status"><i class="fas fa-eye" aria-hidden="true"></i> Status</label>
+                <select name="status" id="filter-status" onchange="this.form.submit()">
+                  <option value="">All Statuses</option>
+                  <?php foreach ($statusOptions as $value => $label): ?>
+                    <option value="<?php echo $value; ?>" <?php echo $accountStatus === $value ? 'selected' : ''; ?>><?php echo $label; ?></option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+
+              <div class="account-filter-field">
+                <label for="adminUserSearch"><i class="fas fa-search" aria-hidden="true"></i> Search Name / Username / Email</label>
+                <input type="search" name="search" id="adminUserSearch" value="<?php echo htmlspecialchars($accountSearch); ?>" placeholder="Type to search..." enterkeyhint="search">
+              </div>
+              <!-- With two text boxes, Enter only submits when the form has a submit button -->
+              <button type="submit" hidden aria-hidden="true" tabindex="-1"></button>
+            </form>
+            <script>
+              // Filter by ID / search automatically shortly after typing stops
+              (function () {
+                const form = document.querySelector('.account-filter-bar');
+                if (!form) return;
+                let timer;
+                ['filter-id', 'adminUserSearch'].forEach(function (id) {
+                  const input = document.getElementById(id);
+                  if (!input) return;
+                  input.addEventListener('input', function () {
+                    clearTimeout(timer);
+                    timer = setTimeout(function () {
+                      try { sessionStorage.setItem('bhFilterFocus', id); } catch (e) {}
+                      form.requestSubmit();
+                    }, 600);
+                  });
+                });
+                // Put the cursor back in the box the user was typing in
+                let last = null;
+                try { last = sessionStorage.getItem('bhFilterFocus'); sessionStorage.removeItem('bhFilterFocus'); } catch (e) {}
+                const box = last && document.getElementById(last);
+                if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
+              })();
+            </script>
             <div class="table-responsive">
               <table class="admin-table" id="usersAdminTable">
                 <thead>
@@ -592,7 +711,19 @@ $csrfToken = Security::generateCSRFToken();
                     <tr>
                       <td colspan="8" style="text-align: center; padding: 28px; color: #94a3b8;">
                         <i class="fas fa-search"></i>
-                        <?php echo $accountSearch !== '' ? 'No account matches "' . htmlspecialchars($accountSearch) . '".' : 'No accounts yet.'; ?>
+                        <?php $anyAccountFilter = $accountSearch !== '' || $accountFilter !== '' || $accountIdFilter !== '' || $accountRole !== '' || $accountStatus !== ''; ?>
+                        <?php if ($accountIdFilter !== '' || $accountRole !== '' || $accountStatus !== ''): ?>
+                          No account matches these filters.
+                        <?php elseif ($accountSearch !== ''): ?>
+                          No account matches "<?php echo htmlspecialchars($accountSearch); ?>"<?php echo $accountFilter !== '' ? ' in ' . htmlspecialchars(strtolower($accountFilters[$accountFilter]['label'])) : ''; ?>.
+                        <?php elseif ($accountFilter !== ''): ?>
+                          No <?php echo htmlspecialchars(strtolower($accountFilters[$accountFilter]['label'])); ?> right now.
+                        <?php else: ?>
+                          No accounts yet.
+                        <?php endif; ?>
+                        <?php if ($anyAccountFilter): ?>
+                          <a href="dashboard.php" style="color: #60a5fa; text-decoration: none; font-weight: 600; margin-left: 6px;">Show all accounts</a>
+                        <?php endif; ?>
                       </td>
                     </tr>
                   <?php endif; ?>
@@ -602,7 +733,11 @@ $csrfToken = Security::generateCSRFToken();
                   ?>
                     <tr id="user-row-<?php echo htmlspecialchars($u['id_number']); ?>">
                       <td><code><?php echo htmlspecialchars($u['id_number']); ?></code></td>
-                      <td><strong><?php echo htmlspecialchars($u['first_name'] . ' ' . $u['last_name']); ?></strong></td>
+                      <td><?php if (trim($u['first_name'] . $u['last_name']) === ''): ?>
+                        <span style="color: #94a3b8; font-style: italic;" title="The user fills in their name on first login">Not set yet</span>
+                      <?php else: ?>
+                        <strong><?php echo htmlspecialchars($u['first_name'] . ' ' . $u['last_name']); ?></strong>
+                      <?php endif; ?></td>
                       <td>@<?php echo htmlspecialchars($u['username']); ?></td>
                       <td>
                         <?php if ($u['role'] === 'superadmin'): ?>
@@ -625,50 +760,48 @@ $csrfToken = Security::generateCSRFToken();
                         <?php endif; ?>
                       </td>
                       <td>
-                        <div style="font-size: 12px;"><?php echo htmlspecialchars($u['email']); ?></div>
+                        <div style="font-size: 12px;"><?php echo $u['email'] !== '' ? htmlspecialchars($u['email']) : '<span style="color: #94a3b8; font-style: italic;">Email not set yet</span>'; ?></div>
                         <div style="font-size: 11px; color: #94a3b8;"><?php echo htmlspecialchars($u['phone_number'] ?? 'No phone'); ?></div>
                       </td>
                       <td><?php echo date('M d, Y', strtotime($u['created_at'])); ?></td>
                       <td>
+                        <?php
+                          $uid = htmlspecialchars($u['id_number']);
+                          $uname = htmlspecialchars(addslashes($u['username']));
+                          // Role changes the Super Admin can make on this row
+                          $roleActions = [];
+                          if ($isSuperAdmin) {
+                            if ($u['role'] === 'admin' && $u['status'] === 'approved') $roleActions[] = 'promote';
+                            if ($isDeactivatedSuperAdmin) $roleActions[] = 'handover';
+                            if ($u['role'] === 'admin' || $isDeactivatedSuperAdmin) $roleActions[] = 'demote';
+                          }
+                        ?>
+                        <!-- Four fixed slots so the same kind of button lines up in every row: status, role, edit, delete -->
                         <div class="table-actions-cell">
-                          <?php if ($u['status'] === 'pending'): ?>
-                            <button class="action-btn btn-approve" onclick="updateUserStatus('<?php echo $u['id_number']; ?>', 'approved')" title="Approve Account">
-                              <i class="fas fa-check"></i>
-                            </button>
-                          <?php endif; ?>
-
-                          <?php if ($isDeactivatedSuperAdmin): ?>
-                            <?php if ($isSuperAdmin): ?>
-                              <button class="action-btn btn-approve" onclick="handOverSuperAdmin('<?php echo $u['id_number']; ?>', '<?php echo htmlspecialchars(addslashes($u['username'])); ?>')" title="Activate this Super Admin (you'll be signed out)">
-                                <i class="fas fa-right-left"></i>
-                              </button>
-                              <button class="action-btn btn-block" onclick="updateUserStatus('<?php echo $u['id_number']; ?>', 'blocked')" title="Block Account">
-                                <i class="fas fa-ban"></i>
-                              </button>
+                          <span class="action-slot">
+                            <?php if ($u['status'] === 'pending'): ?>
+                              <button class="action-btn btn-approve" onclick="updateUserStatus('<?php echo $uid; ?>', 'approved')" title="Approve Account"><i class="fas fa-check"></i></button>
+                            <?php elseif ($u['status'] === 'blocked'): ?>
+                              <button class="action-btn btn-approve" onclick="updateUserStatus('<?php echo $uid; ?>', 'approved')" title="Unblock Account"><i class="fas fa-unlock"></i></button>
+                            <?php elseif (($u['status'] === 'approved' && $u['role'] !== 'superadmin') || ($isDeactivatedSuperAdmin && $isSuperAdmin)): ?>
+                              <button class="action-btn btn-block" onclick="updateUserStatus('<?php echo $uid; ?>', 'blocked')" title="Block Account"><i class="fas fa-ban"></i></button>
                             <?php endif; ?>
-                          <?php elseif ($u['status'] === 'blocked'): ?>
-                            <button class="action-btn btn-approve" onclick="updateUserStatus('<?php echo $u['id_number']; ?>', 'approved')" title="Unblock Account">
-                              <i class="fas fa-unlock"></i>
-                            </button>
-                          <?php elseif ($u['status'] === 'approved' && $u['role'] !== 'superadmin'): ?>
-                            <button class="action-btn btn-block" onclick="updateUserStatus('<?php echo $u['id_number']; ?>', 'blocked')" title="Block Account">
-                              <i class="fas fa-ban"></i>
-                            </button>
-                          <?php endif; ?>
-
-                          <button class="action-btn btn-edit" onclick="openEditUserModal('<?php echo htmlspecialchars($u['id_number']); ?>')" title="Edit User">
-                            <i class="fas fa-edit"></i>
-                          </button>
-
-                          <?php if ($isSuperAdmin && $u['id_number'] !== $user['id_number']): ?>
-                            <button class="action-btn btn-delete" onclick="openDirectDeleteModal('<?php echo $u['id_number']; ?>', '<?php echo htmlspecialchars(addslashes($u['username'])); ?>')" title="Delete Account">
-                              <i class="fas fa-trash"></i>
-                            </button>
-                          <?php elseif (!$isSuperAdmin && $u['role'] === 'user'): ?>
-                            <button class="action-btn btn-delete" onclick="openDeleteRequestModal('<?php echo $u['id_number']; ?>', '<?php echo htmlspecialchars(addslashes($u['username'])); ?>')" title="Request Deletion">
-                              <i class="fas fa-trash-alt"></i>
-                            </button>
-                          <?php endif; ?>
+                          </span>
+                          <span class="action-slot">
+                            <?php if ($roleActions): ?>
+                              <button class="action-btn btn-role" onclick="openRoleActions('<?php echo $uid; ?>', '<?php echo $uname; ?>', '<?php echo $u['role']; ?>', '<?php echo implode(',', $roleActions); ?>')" title="Change role"><i class="fas fa-user-gear"></i></button>
+                            <?php endif; ?>
+                          </span>
+                          <span class="action-slot">
+                            <button class="action-btn btn-edit" onclick="openEditUserModal('<?php echo $uid; ?>')" title="Edit User"><i class="fas fa-edit"></i></button>
+                          </span>
+                          <span class="action-slot">
+                            <?php if ($isSuperAdmin && $u['id_number'] !== $user['id_number']): ?>
+                              <button class="action-btn btn-delete" onclick="openDirectDeleteModal('<?php echo $uid; ?>', '<?php echo $uname; ?>')" title="Delete Account"><i class="fas fa-trash"></i></button>
+                            <?php elseif (!$isSuperAdmin && $u['role'] === 'user'): ?>
+                              <button class="action-btn btn-delete" onclick="openDeleteRequestModal('<?php echo $uid; ?>', '<?php echo $uname; ?>')" title="Request Deletion"><i class="fas fa-trash-alt"></i></button>
+                            <?php endif; ?>
+                          </span>
                         </div>
                       </td>
                     </tr>
@@ -680,37 +813,54 @@ $csrfToken = Security::generateCSRFToken();
             <?php if ($matchingAccounts > 0): ?>
               <div class="logs-pagination-wrapper">
                 <div class="pagination-info">
-                  Showing <strong><?php echo $accountsOffset + 1; ?></strong> to <strong><?php echo min($accountsOffset + $accountsPerPage, $matchingAccounts); ?></strong> of <strong><?php echo number_format($matchingAccounts); ?></strong> accounts
+                  Showing <strong><?php echo $accountsOffset + 1; ?></strong> to <strong><?php echo min($accountsOffset + $accountsPerPage, $matchingAccounts); ?></strong> of <strong><?php echo number_format($matchingAccounts); ?></strong>
+                  <?php echo $accountFilter !== '' ? htmlspecialchars(strtolower($accountFilters[$accountFilter]['label'])) : 'accounts'; ?>
                   <?php if ($accountSearch !== ''): ?>
                     matching "<?php echo htmlspecialchars($accountSearch); ?>" &middot;
-                    <a href="dashboard.php" style="color: #60a5fa; text-decoration: none; font-weight: 600;">Clear search</a>
+                    <a href="<?php echo htmlspecialchars(accountsPageUrl(1, '', $accountFilter)); ?>" style="color: #60a5fa; text-decoration: none; font-weight: 600;">Clear search</a>
+                  <?php endif; ?>
+                  <?php if ($accountFilter !== ''): ?>
+                    &middot; <a href="<?php echo htmlspecialchars(accountsPageUrl(1, $accountSearch)); ?>" style="color: #60a5fa; text-decoration: none; font-weight: 600;">Clear filter</a>
+                  <?php endif; ?>
+                  <?php if ($accountIdFilter !== '' || $accountRole !== '' || $accountStatus !== ''): ?>
+                    &middot; <a href="dashboard.php" style="color: #60a5fa; text-decoration: none; font-weight: 600;">Clear all filters</a>
                   <?php endif; ?>
                 </div>
                 <?php if ($accountsTotalPages > 1): ?>
                   <div class="pagination-controls">
-                    <a href="<?php echo htmlspecialchars(accountsPageUrl($accountsPage - 1, $accountSearch)); ?>" class="page-link-btn <?php echo $accountsPage <= 1 ? 'disabled' : ''; ?>" title="Previous Page">
+                    <!-- Jump straight to any page -->
+                    <label class="page-jump">
+                      <span>Page</span>
+                      <select onchange="window.location.href = this.value" aria-label="Go to page">
+                        <?php for ($p = 1; $p <= $accountsTotalPages; $p++): ?>
+                          <option value="<?php echo htmlspecialchars(accountsPageUrl($p, $accountSearch, $accountFilter)); ?>" <?php echo $accountsPage === $p ? 'selected' : ''; ?>><?php echo $p; ?></option>
+                        <?php endfor; ?>
+                      </select>
+                      <span>of <?php echo $accountsTotalPages; ?></span>
+                    </label>
+                    <a href="<?php echo htmlspecialchars(accountsPageUrl($accountsPage - 1, $accountSearch, $accountFilter)); ?>" class="page-link-btn <?php echo $accountsPage <= 1 ? 'disabled' : ''; ?>" title="Previous Page">
                       <i class="fas fa-chevron-left"></i>
                     </a>
                     <?php
                       $startPage = max(1, $accountsPage - 2);
                       $endPage = min($accountsTotalPages, $accountsPage + 2);
                       if ($startPage > 1) {
-                        echo '<a href="' . htmlspecialchars(accountsPageUrl(1, $accountSearch)) . '" class="page-link-btn">1</a>';
+                        echo '<a href="' . htmlspecialchars(accountsPageUrl(1, $accountSearch, $accountFilter)) . '" class="page-link-btn">1</a>';
                         if ($startPage > 2) echo '<span style="color: #64748b; padding: 0 4px;">...</span>';
                       }
                       for ($p = $startPage; $p <= $endPage; $p++):
                     ?>
-                      <a href="<?php echo htmlspecialchars(accountsPageUrl($p, $accountSearch)); ?>" class="page-link-btn <?php echo $accountsPage === $p ? 'active' : ''; ?>">
+                      <a href="<?php echo htmlspecialchars(accountsPageUrl($p, $accountSearch, $accountFilter)); ?>" class="page-link-btn <?php echo $accountsPage === $p ? 'active' : ''; ?>">
                         <?php echo $p; ?>
                       </a>
                     <?php
                       endfor;
                       if ($endPage < $accountsTotalPages) {
                         if ($endPage < $accountsTotalPages - 1) echo '<span style="color: #64748b; padding: 0 4px;">...</span>';
-                        echo '<a href="' . htmlspecialchars(accountsPageUrl($accountsTotalPages, $accountSearch)) . '" class="page-link-btn">' . $accountsTotalPages . '</a>';
+                        echo '<a href="' . htmlspecialchars(accountsPageUrl($accountsTotalPages, $accountSearch, $accountFilter)) . '" class="page-link-btn">' . $accountsTotalPages . '</a>';
                       }
                     ?>
-                    <a href="<?php echo htmlspecialchars(accountsPageUrl($accountsPage + 1, $accountSearch)); ?>" class="page-link-btn <?php echo $accountsPage >= $accountsTotalPages ? 'disabled' : ''; ?>" title="Next Page">
+                    <a href="<?php echo htmlspecialchars(accountsPageUrl($accountsPage + 1, $accountSearch, $accountFilter)); ?>" class="page-link-btn <?php echo $accountsPage >= $accountsTotalPages ? 'disabled' : ''; ?>" title="Next Page">
                       <i class="fas fa-chevron-right"></i>
                     </a>
                   </div>
@@ -738,11 +888,11 @@ $csrfToken = Security::generateCSRFToken();
           <div class="modal-body">
             <input type="hidden" id="edit-id-number">
             <div class="form-grid">
-              <div class="form-field"><label>Username</label><input type="text" id="edit-username" required></div>
-              <div class="form-field"><label>First Name</label><input type="text" id="edit-firstname" required></div>
+              <div class="form-field"><label>Username <span class="required-mark" aria-hidden="true">*</span></label><input type="text" id="edit-username" required></div>
+              <div class="form-field"><label>First Name <span class="required-mark" aria-hidden="true">*</span></label><input type="text" id="edit-firstname" required></div>
               <div class="form-field"><label>Middle Name</label><input type="text" id="edit-middlename"></div>
-              <div class="form-field"><label>Last Name</label><input type="text" id="edit-lastname" required></div>
-              <div class="form-field"><label>Email</label><input type="email" id="edit-email" required></div>
+              <div class="form-field"><label>Last Name <span class="required-mark" aria-hidden="true">*</span></label><input type="text" id="edit-lastname" required></div>
+              <div class="form-field"><label>Email <span class="required-mark" aria-hidden="true">*</span></label><input type="email" id="edit-email" required></div>
               <div class="form-field"><label>Birthdate</label><input type="date" id="edit-birthdate"></div>
               <div class="form-field">
                 <label>Sex</label>
@@ -832,7 +982,7 @@ $csrfToken = Security::generateCSRFToken();
               <p style="color: #cbd5e1; margin: 16px 0 14px;">Account to delete: <strong id="delreq-username" style="color: #f87171;"></strong></p>
 
               <div class="form-field">
-                <label for="delreq-reason">Reason for deletion *</label>
+                <label for="delreq-reason">Reason for deletion <span class="required-mark" aria-hidden="true">*</span></label>
                 <textarea id="delreq-reason" rows="4" maxlength="500" required placeholder="Explain why this account should be deleted (e.g. duplicate account, moved out, violated house rules)..."></textarea>
               </div>
             </div>
@@ -1291,7 +1441,7 @@ $csrfToken = Security::generateCSRFToken();
             </div>
 
             <div class="form-field-dash">
-              <label>Target Move-in Date *</label>
+              <label>Target Move-in Date <span class="required-mark" aria-hidden="true">*</span></label>
               <input type="date" id="dash-resv-date" min="<?php echo date('Y-m-d'); ?>" value="<?php echo date('Y-m-d', strtotime('+3 days')); ?>" required>
             </div>
 
@@ -1306,7 +1456,7 @@ $csrfToken = Security::generateCSRFToken();
             </div>
 
             <div class="form-field-dash">
-              <label>Contact Phone Number *</label>
+              <label>Contact Phone Number <span class="required-mark" aria-hidden="true">*</span></label>
               <input type="text" id="dash-resv-phone" value="<?php echo htmlspecialchars($user['phone_number'] ?? ''); ?>" placeholder="0917-000-0000" required>
             </div>
 
@@ -1333,7 +1483,7 @@ $csrfToken = Security::generateCSRFToken();
         <form onsubmit="submitDashMaintenanceForm(event)">
           <div class="modal-body">
             <div class="form-field-dash">
-              <label>Boarding House *</label>
+              <label>Boarding House <span class="required-mark" aria-hidden="true">*</span></label>
               <select id="maint-bh-name" required>
                 <?php foreach ($boardingHouses as $bh): ?>
                   <option value="<?php echo htmlspecialchars($bh['name']); ?>"><?php echo htmlspecialchars($bh['name']); ?></option>
@@ -1343,7 +1493,7 @@ $csrfToken = Security::generateCSRFToken();
 
             <div class="form-grid-2">
               <div class="form-field-dash">
-                <label>Room / Bed Number *</label>
+                <label>Room / Bed Number <span class="required-mark" aria-hidden="true">*</span></label>
                 <input type="text" id="maint-room-num" placeholder="e.g. Room 204 or Bed A-1" required>
               </div>
               <div class="form-field-dash">
@@ -1371,7 +1521,7 @@ $csrfToken = Security::generateCSRFToken();
             </div>
 
             <div class="form-field-dash">
-              <label>Describe the Problem *</label>
+              <label>Describe the Problem <span class="required-mark" aria-hidden="true">*</span></label>
               <textarea id="maint-desc" rows="3" placeholder="Please provide specific details so repair staff can bring the right tools..." required></textarea>
             </div>
           </div>

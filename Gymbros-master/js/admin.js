@@ -322,8 +322,30 @@ function closeAdminModal(modalId) {
 }
 
 // Account Status Update (Approve / Block / Pending)
-function updateUserStatus(userId, status) {
+// Asks for the signed-in admin's password before blocking; null means cancelled
+async function askPasswordForBlock(userId) {
+    const password = await askForSuperAdminPassword(
+        'Confirm blocking this account',
+        `Enter your password to block account ${userId}. The user won't be able to sign in until the account is unblocked.`,
+        'Confirm & Block',
+        'fa-ban'
+    );
+    if (password === null) return null;
+    if (password === '') {
+        showToast('Please enter your password to block the account.', 'error');
+        return null;
+    }
+    return password;
+}
+
+async function updateUserStatus(userId, status) {
     const csrfToken = document.getElementById('csrf_token_val').value;
+
+    let password = '';
+    if (status === 'blocked') {
+        password = await askPasswordForBlock(userId);
+        if (password === null) return;
+    }
 
     fetch(getAdminApiUrl(), {
         method: 'POST',
@@ -332,6 +354,7 @@ function updateUserStatus(userId, status) {
             action: 'update_status',
             user_id: userId,
             status: status,
+            password: password,
             csrf_token: csrfToken
         })
     })
@@ -368,6 +391,215 @@ async function handOverSuperAdmin(userId, username) {
     if (choice === 'confirm') updateUserStatus(userId, 'approved');
 }
 
+// Promote an Administrator to Super Admin: as a reserve, or as the new active one (handover)
+async function promoteToSuperAdmin(userId, username) {
+    const makeChoice = (value, icon, heading, text, extraClass = '') => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `bh-promote-choice ${extraClass}`;
+        btn.innerHTML = `<i class="fas ${icon}" aria-hidden="true"></i><div><strong></strong><span></span></div>`;
+        btn.querySelector('strong').textContent = heading;
+        btn.querySelector('span').textContent = text;
+        btn.addEventListener('click', () => btn.closest('dialog').close(value));
+        return btn;
+    };
+    const choices = document.createElement('div');
+    choices.className = 'bh-promote-choices';
+    choices.append(
+        makeChoice('reserve', 'fa-user-shield', 'Make a reserve Super Admin',
+            `@${username} becomes a Super Admin but stays deactivated. You stay the active Super Admin and can hand over access later.`),
+        makeChoice('handover', 'fa-right-left', 'Promote and hand over now',
+            `@${username} becomes the active Super Admin. Your account is deactivated and you'll be signed out.`, 'is-handover')
+    );
+
+    const mode = await showAdminDialog({
+        tone: 'info',
+        icon: 'fa-arrow-up',
+        title: `Promote @${username} to Super Admin?`,
+        message: 'Only one Super Admin can be active at a time. Choose how to promote this account.',
+        content: [choices],
+        actions: [{ label: 'Cancel', value: 'cancel', variant: 'secondary' }]
+    });
+    if (mode !== 'reserve' && mode !== 'handover') return;
+
+    // Password for both; a handover also needs the username typed back
+    const makeField = (id, labelText, type, autocomplete) => {
+        const field = document.createElement('div');
+        field.className = 'bh-password-confirm';
+        field.innerHTML = `<label for="${id}"></label>`;
+        field.querySelector('label').innerHTML = `${escapeHtml(labelText)} <span class="required-mark" aria-hidden="true">*</span>`;
+        const input = document.createElement('input');
+        input.type = type;
+        input.id = id;
+        input.autocomplete = autocomplete;
+        input.spellcheck = false;
+        input.addEventListener('keydown', e => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                input.closest('dialog').querySelector('button[value="confirm"]').click();
+            }
+        });
+        field.append(input);
+        return [field, input];
+    };
+    const content = [];
+    let typedInput = null;
+    if (mode === 'handover') {
+        const [typedField, input] = makeField('bh-confirm-username', `Type @${username}'s username to confirm`, 'text', 'off');
+        typedInput = input;
+        typedInput.placeholder = username;
+        content.push(typedField);
+    }
+    const [pwField, pwInput] = makeField('bh-confirm-password', 'Your password', 'password', 'current-password');
+    content.push(pwField);
+    (typedInput || pwInput).autofocus = true;
+
+    const isHandover = mode === 'handover';
+    const confirm = await showAdminDialog({
+        tone: isHandover ? 'warning' : 'info',
+        icon: 'fa-lock',
+        title: isHandover ? 'Confirm handover' : 'Confirm promotion',
+        message: isHandover
+            ? `@${username} will become the active Super Admin and you'll be signed out right away.`
+            : `@${username} will become a reserve Super Admin.`,
+        content,
+        actions: [
+            { label: 'Cancel', value: 'cancel', variant: 'secondary' },
+            { label: isHandover ? 'Promote & sign out' : 'Promote', value: 'confirm', variant: isHandover ? 'danger' : 'primary', icon: 'fa-arrow-up' }
+        ]
+    });
+    if (confirm !== 'confirm') return;
+    if (pwInput.value === '') {
+        showToast('Please enter your password to promote the account.', 'error');
+        return;
+    }
+    if (typedInput && typedInput.value.trim() !== username) {
+        showToast('The username you typed does not match. Nothing was changed.', 'error');
+        return;
+    }
+
+    fetch(getAdminApiUrl(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            action: 'promote_superadmin',
+            user_id: userId,
+            mode,
+            password: pwInput.value,
+            confirm_username: typedInput ? typedInput.value.trim() : '',
+            csrf_token: document.getElementById('csrf_token_val').value
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        showToast(data.message, data.success ? 'success' : 'error');
+        if (!data.success) return;
+        if (data.self_demoted) setTimeout(() => { window.location.href = 'logout.php'; }, 1800);
+        else setTimeout(() => window.location.reload(), 1200);
+    })
+    .catch(() => showToast('Network error. Nothing was changed, please try again.', 'error'));
+}
+
+// One "Change role" button per row: lists the role changes allowed for that account
+async function openRoleActions(userId, username, role, actionsCsv) {
+    const all = {
+        promote: ['fa-arrow-up', 'Promote to Super Admin', 'As a reserve, or hand over access to them now.', 'is-promote'],
+        handover: ['fa-right-left', 'Hand over Super Admin access', `@${username} becomes the active Super Admin and you're signed out.`, 'is-handover'],
+        demote: ['fa-arrow-down', role === 'superadmin' ? 'Demote to Administrator or Resident' : 'Demote to Resident', 'Lower this account\'s role and privileges.', 'is-demote']
+    };
+    const choices = document.createElement('div');
+    choices.className = 'bh-promote-choices';
+    actionsCsv.split(',').filter(key => all[key]).forEach(key => {
+        const [icon, heading, text, cls] = all[key];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `bh-promote-choice ${cls}`;
+        btn.innerHTML = `<i class="fas ${icon}" aria-hidden="true"></i><div><strong></strong><span></span></div>`;
+        btn.querySelector('strong').textContent = heading;
+        btn.querySelector('span').textContent = text;
+        btn.addEventListener('click', () => btn.closest('dialog').close(key));
+        choices.append(btn);
+    });
+
+    const roleLabel = { superadmin: 'a reserve Super Admin', admin: 'an Administrator', user: 'a Resident' }[role] || role;
+    const picked = await showAdminDialog({
+        tone: 'info',
+        icon: 'fa-user-gear',
+        title: `Change @${username}'s role`,
+        message: `@${username} is currently ${roleLabel}.`,
+        content: [choices],
+        actions: [{ label: 'Cancel', value: 'cancel', variant: 'secondary' }]
+    });
+    if (picked === 'promote') promoteToSuperAdmin(userId, username);
+    else if (picked === 'handover') handOverSuperAdmin(userId, username);
+    else if (picked === 'demote') demoteAccount(userId, username, role);
+}
+
+// Demote a reserve Super Admin (to Administrator or Resident) or an Administrator (to Resident)
+async function demoteAccount(userId, username, currentRole) {
+    const options = currentRole === 'superadmin'
+        ? [
+            ['admin', 'fa-user-tie', 'Make an Administrator', 'Gets the standard Administrator privileges. The account becomes Active.'],
+            ['user', 'fa-user', 'Make a Resident', 'No admin access at all. The account becomes Active.']
+        ]
+        : [['user', 'fa-user', 'Make a Resident', 'Loses all admin access and privileges.']];
+
+    const choices = document.createElement('div');
+    choices.className = 'bh-promote-choices';
+    options.forEach(([value, icon, heading, text]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'bh-promote-choice is-demote';
+        btn.innerHTML = `<i class="fas ${icon}" aria-hidden="true"></i><div><strong></strong><span></span></div>`;
+        btn.querySelector('strong').textContent = heading;
+        btn.querySelector('span').textContent = text;
+        btn.addEventListener('click', () => btn.closest('dialog').close(value));
+        choices.append(btn);
+    });
+
+    const fromLabel = currentRole === 'superadmin' ? 'a Super Admin' : 'an Administrator';
+    const to = await showAdminDialog({
+        tone: 'warning',
+        icon: 'fa-arrow-down',
+        title: `Demote @${username}?`,
+        message: `@${username} is currently ${fromLabel}. If they're signed in, the change applies on their next click.`,
+        content: [choices],
+        actions: [{ label: 'Cancel', value: 'cancel', variant: 'secondary' }]
+    });
+    if (to !== 'admin' && to !== 'user') return;
+
+    const toLabel = to === 'admin' ? 'an Administrator' : 'a Resident';
+    const password = await askForSuperAdminPassword(
+        'Confirm demotion',
+        `Enter your password to make @${username} ${toLabel}.`,
+        'Confirm & Demote',
+        'fa-arrow-down'
+    );
+    if (password === null) return;
+    if (password === '') {
+        showToast('Please enter your password to demote the account.', 'error');
+        return;
+    }
+
+    fetch(getAdminApiUrl(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            action: 'demote_account',
+            user_id: userId,
+            to,
+            password,
+            csrf_token: document.getElementById('csrf_token_val').value
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        showToast(data.message, data.success ? 'success' : 'error');
+        if (data.success) setTimeout(() => window.location.reload(), 1200);
+    })
+    .catch(() => showToast('Network error. Nothing was changed, please try again.', 'error'));
+}
+
 // Edit User Info Modal Loader & Handler
 function openEditUserModal(userId) {
     const csrfToken = document.getElementById('csrf_token_val').value;
@@ -402,7 +634,10 @@ function openEditUserModal(userId) {
             const roleSelect = document.getElementById('edit-role');
             if (roleSelect) roleSelect.value = u.role;
             const statusSelect = document.getElementById('edit-status');
-            if (statusSelect) statusSelect.value = u.status;
+            if (statusSelect) {
+                statusSelect.value = u.status;
+                statusSelect.dataset.original = u.status;
+            }
 
             // The role field only exists for Super Admins, who can't demote or deactivate themselves
             const currentUserIdEl = document.getElementById('current-user-id');
@@ -412,12 +647,18 @@ function openEditUserModal(userId) {
                 select.disabled = Boolean(isOwnSuperAdminAccount);
                 select.title = isOwnSuperAdminAccount ? 'To step down, hand over access to another Super Admin' : '';
             });
+            // A Super Admin's role only changes through the Demote button
+            if (roleSelect && u.role === 'superadmin' && !isOwnSuperAdminAccount) {
+                roleSelect.disabled = true;
+                roleSelect.title = 'Use the Demote button in the Accounts Console to change this role';
+            }
 
             if (roleSelect) {
-                const limitReached = document.getElementById('super-admin-limit-reached')?.value === '1';
                 const superAdminOption = roleSelect.querySelector('option[value="superadmin"]');
-                superAdminOption.disabled = limitReached && u.role !== 'superadmin';
-                superAdminOption.textContent = superAdminOption.disabled ? 'Super Administrator (limit reached)' : 'Super Administrator';
+                // Promotion goes through the Promote button, so this option only shows for existing Super Admins
+                superAdminOption.hidden = u.role !== 'superadmin';
+                superAdminOption.disabled = u.role !== 'superadmin';
+                superAdminOption.textContent = 'Super Administrator';
             }
 
             openModal('modal-edit-user');
@@ -475,6 +716,21 @@ async function submitEditUserForm(e) {
 
     if (roleSelect && !roleSelect.disabled) payload.role = roleSelect.value;
     if (statusSelect && !statusSelect.disabled) payload.status = statusSelect.value;
+
+    // Every save needs the signed-in admin's password
+    const password = await askForSuperAdminPassword(
+        'Confirm account changes',
+        `Enter your password to save the changes to @${payload.username}'s account.`,
+        'Confirm & Save',
+        'fa-floppy-disk',
+        'info'
+    );
+    if (password === null) return;
+    if (password === '') {
+        showToast('Please enter your password to save the changes.', 'error');
+        return;
+    }
+    payload.password = password;
 
     fetch(getAdminApiUrl(), {
         method: 'POST',
@@ -833,7 +1089,7 @@ function resetCurrentPrivilegesForm() {
     }
 }
 
-function submitPrivilegesStudioForm(e) {
+async function submitPrivilegesStudioForm(e) {
     e.preventDefault();
     const csrfToken = document.getElementById('csrf_token_val').value;
     const userId = document.getElementById('studio-target-user-id').value;
@@ -852,6 +1108,19 @@ function submitPrivilegesStudioForm(e) {
         }
     });
 
+    const password = await askForSuperAdminPassword(
+        'Confirm privilege changes',
+        `Enter your Super Admin password to save the privileges for account ${userId}.`,
+        'Confirm & Save',
+        'fa-floppy-disk',
+        'info'
+    );
+    if (password === null) return;
+    if (password === '') {
+        showToast('Please enter your password to save the privileges.', 'error');
+        return;
+    }
+
     if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
@@ -864,6 +1133,7 @@ function submitPrivilegesStudioForm(e) {
             action: 'grant_privileges',
             user_id: userId,
             privileges: privileges,
+            password: password,
             csrf_token: csrfToken
         })
     })
@@ -871,7 +1141,7 @@ function submitPrivilegesStudioForm(e) {
     .then(data => {
         if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.innerHTML = '<i class="fas fa-shield-alt"></i> Save Privileges';
+            submitBtn.innerHTML = '<i class="fas fa-save"></i> Save Account Privileges';
         }
         if (data.success) {
             showToast(data.message, 'success');
@@ -1033,11 +1303,27 @@ function openDeleteRequestModal(userId, username) {
     openModal('modal-delete-request');
 }
 
-function submitDeleteRequestForm(e) {
+async function submitDeleteRequestForm(e) {
     e.preventDefault();
     const csrfToken = document.getElementById('csrf_token_val').value;
     const userId = document.getElementById('delreq-user-id').value;
     const reason = document.getElementById('delreq-reason').value;
+
+    if (reason.trim() === '') {
+        showToast('Reason for deletion is required', 'error');
+        return;
+    }
+    const password = await askForSuperAdminPassword(
+        'Confirm delete request',
+        `Enter your password to send the request to delete account ${userId}. The Super Admin will review it.`,
+        'Confirm & Send',
+        'fa-paper-plane'
+    );
+    if (password === null) return;
+    if (password === '') {
+        showToast('Please enter your password to send the request.', 'error');
+        return;
+    }
 
     fetch(getAdminApiUrl(), {
         method: 'POST',
@@ -1046,6 +1332,7 @@ function submitDeleteRequestForm(e) {
             action: 'request_delete',
             user_id: userId,
             reason: reason,
+            password: password,
             csrf_token: csrfToken
         })
     })
@@ -1068,9 +1355,20 @@ function openDirectDeleteModal(userId, username) {
     openModal('modal-direct-delete');
 }
 
-function confirmDirectDelete() {
+async function submitDirectDeleteForm(e) {
+    e.preventDefault();
     const csrfToken = document.getElementById('csrf_token_val').value;
     const userId = document.getElementById('direct-del-user-id').value;
+
+    const password = await askForSuperAdminPassword(
+        'Confirm permanent deletion',
+        `Enter your Super Admin password to delete account ${userId}. This cannot be undone.`
+    );
+    if (password === null) return;
+    if (password === '') {
+        showToast('Please enter your password to delete the account.', 'error');
+        return;
+    }
 
     fetch(getAdminApiUrl(), {
         method: 'POST',
@@ -1078,6 +1376,7 @@ function confirmDirectDelete() {
         body: JSON.stringify({
             action: 'delete_account',
             user_id: userId,
+            password: password,
             csrf_token: csrfToken
         })
     })
@@ -1090,7 +1389,8 @@ function confirmDirectDelete() {
         } else {
             showToast(data.message, 'error');
         }
-    });
+    })
+    .catch(() => showToast('Network error. The account was not deleted, please try again.', 'error'));
 }
 
 // Super Admin Review Delete Request
@@ -1130,9 +1430,55 @@ function openReviewDeleteRequestModal(requestId) {
     });
 }
 
-function processDeleteRequest(decision) {
+// Asks the signed-in Super Admin to re-enter their password; resolves with it, or null if cancelled
+async function askForSuperAdminPassword(title, message, confirmLabel = 'Confirm & Delete', confirmIcon = 'fa-trash', tone = 'danger') {
+    const field = document.createElement('div');
+    field.className = 'bh-password-confirm';
+    field.innerHTML = '<label for="bh-confirm-password">Your password <span class="required-mark" aria-hidden="true">*</span></label>';
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.id = 'bh-confirm-password';
+    input.autocomplete = 'current-password';
+    input.autofocus = true;
+    field.append(input);
+    // Enter confirms, like pressing the red button
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            input.closest('dialog').querySelector('button[value="confirm"]').click();
+        }
+    });
+
+    const choice = await showAdminDialog({
+        tone: tone === 'danger' ? 'danger' : 'info',
+        icon: 'fa-lock',
+        title,
+        message,
+        content: [field],
+        actions: [
+            { label: 'Cancel', value: 'cancel', variant: 'secondary' },
+            { label: confirmLabel, value: 'confirm', variant: tone === 'danger' ? 'danger' : 'primary', icon: confirmIcon }
+        ]
+    });
+    return choice === 'confirm' ? input.value : null;
+}
+
+async function processDeleteRequest(decision) {
     const csrfToken = document.getElementById('csrf_token_val').value;
     const requestId = document.getElementById('review-req-id').value;
+
+    let password = '';
+    if (decision === 'approve') {
+        password = await askForSuperAdminPassword(
+            'Confirm permanent deletion',
+            'Enter your Super Admin password to delete this account. This cannot be undone.'
+        );
+        if (password === null) return;
+        if (password === '') {
+            showToast('Please enter your password to delete the account.', 'error');
+            return;
+        }
+    }
 
     fetch(getAdminApiUrl(), {
         method: 'POST',
@@ -1141,6 +1487,7 @@ function processDeleteRequest(decision) {
             action: 'review_delete_request',
             request_id: requestId,
             decision: decision,
+            password: password,
             csrf_token: csrfToken
         })
     })
@@ -1159,11 +1506,23 @@ function processDeleteRequest(decision) {
 // Live validation for the Create Account form. Mirrors the server rules in
 // Validation::validateUsername / validateName (the same rules as the Register form).
 const CREATE_ACCOUNT_RULES = {
-    'create-username': { label: 'Username', required: true, check: usernameErrors },
-    'create-firstname': { label: 'First Name', required: true, check: nameErrors },
-    'create-middlename': { label: 'Middle Name', required: false, check: nameErrors },
-    'create-lastname': { label: 'Last Name', required: true, check: nameErrors }
+    'create-username': { label: 'Username', required: true, check: usernameErrors }
 };
+
+function emailErrors(value) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? [] : ['Enter a valid email address, e.g. name@example.com'];
+}
+
+// Same rule as Validation::validateAge on the server: at least 18 years old
+function birthdateErrors(value) {
+    const birth = new Date(value + 'T00:00:00');
+    if (isNaN(birth)) return ['Enter a valid date'];
+    const today = new Date();
+    if (birth > today) return ['Birthdate cannot be in the future'];
+    let age = today.getFullYear() - birth.getFullYear();
+    if (today < new Date(today.getFullYear(), birth.getMonth(), birth.getDate())) age--;
+    return age < 18 ? ['Must be at least 18 years old'] : [];
+}
 
 function usernameErrors(value) {
     if (/\s/.test(value)) return ['Spaces are not allowed'];
@@ -1225,15 +1584,95 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+// Create Account wizard: one step on screen at a time; Next checks the step before moving on
+let createStepIndex = 0;
+
+function activeCreateSteps() {
+    const role = document.getElementById('create-role')?.value;
+    // Super Admins get every privilege automatically and users get none, so only Administrators pick privileges
+    return [...document.querySelectorAll('#form-create-account .create-step')]
+        .filter(step => step.dataset.step !== 'privileges' || role === 'admin');
+}
+
+function showCreateStep(index) {
+    const steps = activeCreateSteps();
+    createStepIndex = Math.max(0, Math.min(index, steps.length - 1));
+    const current = steps[createStepIndex];
+
+    document.querySelectorAll('#form-create-account .create-step').forEach(step => { step.hidden = step !== current; });
+    document.querySelectorAll('#create-steps li').forEach(item => {
+        const position = steps.findIndex(step => step.dataset.step === item.dataset.stepRef);
+        item.hidden = position === -1;
+        item.classList.toggle('is-current', position === createStepIndex);
+        item.classList.toggle('is-done', position !== -1 && position < createStepIndex);
+        if (position === createStepIndex) item.setAttribute('aria-current', 'step');
+        else item.removeAttribute('aria-current');
+    });
+
+    const form = document.getElementById('form-create-account');
+    const isFirst = createStepIndex === 0;
+    const isLast = createStepIndex === steps.length - 1;
+    form.querySelector('[data-create-cancel]').hidden = !isFirst;
+    form.querySelector('[data-create-back]').hidden = isFirst;
+    form.querySelector('[data-create-next]').hidden = isLast;
+    form.querySelector('[data-create-submit]').hidden = !isLast;
+    document.getElementById('create-step-count').textContent = `Step ${createStepIndex + 1} of ${steps.length}`;
+}
+
+function validateCreateStep(step) {
+    const invalid = [...step.querySelectorAll('input[id], select[id]')]
+        .filter(el => CREATE_ACCOUNT_RULES[el.id] ? !validateCreateField(el.id) : !el.checkValidity());
+    if (invalid.length) {
+        invalid[0].focus();
+        return false;
+    }
+    return true;
+}
+
+// Changing step brings the step indicator to the top so the whole step and its buttons fit on screen
+function goToCreateStep(index) {
+    showCreateStep(index);
+    document.getElementById('create-steps').scrollIntoView({ block: 'start' });
+}
+
+function showCreateStepFor(element) {
+    const index = activeCreateSteps().indexOf(element?.closest('.create-step'));
+    if (index !== -1) goToCreateStep(index);
+}
+
+function initCreateAccountWizard() {
+    const form = document.getElementById('form-create-account');
+    if (!form || !document.getElementById('create-steps')) return;
+
+    const next = () => {
+        if (!validateCreateStep(activeCreateSteps()[createStepIndex])) return;
+        goToCreateStep(createStepIndex + 1);
+        activeCreateSteps()[createStepIndex].querySelector('input:not([readonly]), select')?.focus({ preventScroll: true });
+    };
+    form.querySelector('[data-create-next]').addEventListener('click', next);
+    form.querySelector('[data-create-back]').addEventListener('click', () => goToCreateStep(createStepIndex - 1));
+
+    // Enter moves to the next step instead of submitting early (the address picker handles its own Enter)
+    form.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' || e.defaultPrevented || e.target.tagName === 'TEXTAREA') return;
+        if (createStepIndex < activeCreateSteps().length - 1) {
+            e.preventDefault();
+            next();
+        }
+    });
+
+    // The role decides whether the Privileges step exists
+    document.getElementById('create-role').addEventListener('change', () => showCreateStep(createStepIndex));
+    showCreateStep(0);
+}
+
+document.addEventListener('DOMContentLoaded', initCreateAccountWizard);
+
 function showAccountCreatedDialog(account, result) {
-    const fullName = [account.first_name, account.middle_name, account.last_name, account.extension_name]
-        .map(part => (part || '').trim())
-        .filter(Boolean)
-        .join(' ');
 
     const details = document.createElement('dl');
     details.className = 'bh-alert-details';
-    [['Username', '@' + account.username], ['Email', account.email], ['Role', account.role_label]].forEach(([term, value]) => {
+    [['Username', '@' + account.username], ['Role', account.role_label]].forEach(([term, value]) => {
         const dt = document.createElement('dt');
         dt.textContent = term;
         const dd = document.createElement('dd');
@@ -1242,16 +1681,12 @@ function showAccountCreatedDialog(account, result) {
     });
 
     const content = [createCopyField('Account ID', result.id_number), details];
-    if (result.temp_password) {
-        content.push(
-            createAlertNote('warning', 'fa-triangle-exclamation', 'The welcome email could not be sent',
-                "Share this temporary password with the user yourself. It won't be shown again."),
-            createCopyField('Temporary password', result.temp_password, 'secret')
-        );
-    } else {
-        content.push(createAlertNote('info', 'fa-envelope', null,
-            "A temporary password is being emailed to them. They'll choose their own password the first time they sign in."));
-    }
+    // The account has no email yet, so the Super Admin hands these sign-in details over
+    content.push(
+        createAlertNote('warning', 'fa-key', 'Give these sign-in details to the user',
+            "Copy the Account ID and temporary password now. They won't be shown again. The user picks their own password the first time they sign in."),
+        createCopyField('Temporary password', result.temp_password, 'secret')
+    );
     if (result.self_demoted) {
         content.push(createAlertNote('danger', 'fa-user-lock', 'You will be signed out',
             'Only one Super Admin can be active at a time, so your account is now deactivated. The new Super Admin can hand access back to you.'));
@@ -1268,7 +1703,7 @@ function showAccountCreatedDialog(account, result) {
         tone: 'success',
         icon: 'fa-circle-check',
         title: 'Account created',
-        message: `${fullName || account.username}'s account is ready.`,
+        message: `@${account.username}'s account is ready. They'll fill in their email, personal info and address the first time they sign in.`,
         content,
         actions,
         // A one-time password must not vanish on a stray Esc press
@@ -1283,7 +1718,9 @@ async function submitCreateAccountForm(e) {
     const invalidIds = Object.keys(CREATE_ACCOUNT_RULES).filter(id => !validateCreateField(id));
     if (invalidIds.length) {
         showToast('Please fix the fields marked in red before creating the account.', 'error');
-        document.getElementById(invalidIds[0]).focus();
+        const firstInvalid = document.getElementById(invalidIds[0]);
+        showCreateStepFor(firstInvalid);
+        firstInvalid.focus();
         return;
     }
 
@@ -1324,18 +1761,6 @@ async function submitCreateAccountForm(e) {
         action: 'create_account',
         csrf_token: csrfToken,
         username: document.getElementById('create-username').value,
-        first_name: document.getElementById('create-firstname').value,
-        middle_name: document.getElementById('create-middlename').value,
-        last_name: document.getElementById('create-lastname').value,
-        extension_name: document.getElementById('create-extension').value,
-        birthdate: document.getElementById('create-birthdate').value,
-        email: document.getElementById('create-email').value,
-        sex: document.getElementById('create-sex').value,
-        purok_street: document.getElementById('create-purok').value,
-        barangay: document.getElementById('create-barangay').value,
-        city_municipality: document.getElementById('create-city').value,
-        province: document.getElementById('create-province').value,
-        zip_code: document.getElementById('create-zip').value,
         role: document.getElementById('create-role').value,
         status: document.getElementById('create-status').value,
         privileges: privileges
@@ -1362,6 +1787,13 @@ async function submitCreateAccountForm(e) {
             }
         } else {
             showToast(data.message, 'error');
+            // Server-only checks (taken username or email) point back to the step with that field
+            const fieldId = /username/i.test(data.message) ? 'create-username'
+                : null;
+            if (fieldId) {
+                showCreateStepFor(document.getElementById(fieldId));
+                document.getElementById(fieldId).focus();
+            }
         }
     });
 }

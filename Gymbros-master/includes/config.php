@@ -83,6 +83,14 @@ class Database
       $this->connection->query("ALTER TABLE `users` ADD COLUMN `must_change_password` TINYINT(1) NOT NULL DEFAULT 0 AFTER `privileges`");
     }
 
+    // Accounts made by a Super Admin have no birthdate until the user fills in
+    // their profile on first login, so the column must allow NULL.
+    $result = $this->connection->query("SHOW COLUMNS FROM `users` LIKE 'birthdate'");
+    $birthColumn = $result ? $result->fetch_assoc() : null;
+    if ($birthColumn && $birthColumn['Null'] === 'NO') {
+      $this->connection->query("ALTER TABLE `users` MODIFY `birthdate` DATE NULL");
+    }
+
     // Email OTP verification flag. Existing accounts default to verified;
     // new self-registrations are set to 0 until they confirm the emailed OTP.
     $result = $this->connection->query("SHOW COLUMNS FROM `users` LIKE 'email_verified'");

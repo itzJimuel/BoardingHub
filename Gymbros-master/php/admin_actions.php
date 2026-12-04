@@ -44,6 +44,27 @@ if (!Security::verifyCSRFToken($csrfToken)) {
 $db = new Database();
 $conn = $db->getConnection();
 
+/**
+ * Checks the signed-in admin's own password before a sensitive action
+ * (blocking an account). Stops the request with an error when it's wrong.
+ */
+function requireActorPassword($conn, $currentUser, $input, $targetUserId, $verb = 'blocked') {
+    $stmtPw = $conn->prepare("SELECT password_hash FROM users WHERE id_number = ?");
+    $stmtPw->bind_param("s", $currentUser['id_number']);
+    $stmtPw->execute();
+    $actorHash = $stmtPw->get_result()->fetch_assoc()['password_hash'] ?? '';
+    $stmtPw->close();
+
+    if (!password_verify((string)($input['password'] ?? ''), $actorHash)) {
+        $logAction = ['deleted' => 'DELETE_ACCOUNT', 'updated' => 'UPDATE_USER_INFO', 'promoted' => 'PROMOTE_SUPERADMIN', 'demoted' => 'DEMOTE_ACCOUNT', 'privileges' => 'GRANT_PRIVILEGES', 'request' => 'REQUEST_DELETE'][$verb] ?? 'UPDATE_STATUS';
+        $what = ['deleted' => 'Deletion', 'updated' => 'Update', 'promoted' => 'Promotion', 'demoted' => 'Demotion', 'privileges' => 'Privilege change', 'request' => 'Delete request'][$verb] ?? 'Block';
+        ActivityLogger::log($logAction, "{$what} of user '{$targetUserId}' was stopped: wrong password entered by @{$currentUser['username']}.", 'User Management');
+        $notDone = ['privileges' => 'The privileges were not changed.', 'request' => 'The delete request was not sent.'][$verb] ?? "The account was not {$verb}.";
+        echo json_encode(['success' => false, 'message' => "Incorrect password. {$notDone}"]);
+        exit();
+    }
+}
+
 switch ($action) {
     case 'update_status':
         $targetUserId = $db->sanitize($input['user_id'] ?? '');
@@ -82,6 +103,11 @@ switch ($action) {
         if ($isSuperAdmin && $targetUserId === $currentUser['id_number'] && $newStatus !== 'approved') {
             echo json_encode(['success' => false, 'message' => "You can't deactivate your own account while you're the active Super Admin. To step down, hand over access to another Super Admin."]);
             exit();
+        }
+
+        // Blocking needs the admin's own password, same as deleting
+        if ($newStatus === 'blocked' && $targetRow['status'] !== 'blocked') {
+            requireActorPassword($conn, $currentUser, $input, $targetUserId);
         }
 
         // Unblocking a Super Admin returns them to deactivated: only a handover makes one active
@@ -128,20 +154,15 @@ switch ($action) {
             exit();
         }
 
+        // Only the username is set here. Email, personal info and address stay blank
+        // until the user fills them in on first login (first-login-setup.php).
         $username = $db->sanitize($input['username'] ?? '');
-        $first_name = $db->sanitize($input['first_name'] ?? '');
-        $middle_name = $db->sanitize($input['middle_name'] ?? '');
-        $last_name = $db->sanitize($input['last_name'] ?? '');
-        $extension_name = $db->sanitize($input['extension_name'] ?? '');
-        $birthdate = $db->sanitize($input['birthdate'] ?? '');
-        $email = $db->sanitize($input['email'] ?? '');
-        $sex = $db->sanitize($input['sex'] ?? 'other');
-        $purok_street = $db->sanitize($input['purok_street'] ?? '');
-        $barangay = $db->sanitize($input['barangay'] ?? '');
-        $city_municipality = $db->sanitize($input['city_municipality'] ?? '');
-        $province = $db->sanitize($input['province'] ?? '');
-        $country = $db->sanitize($input['country'] ?? 'Philippines');
-        $zip_code = $db->sanitize($input['zip_code'] ?? '');
+        $email = '';
+        $first_name = $middle_name = $last_name = $extension_name = '';
+        $birthdate = null;
+        $sex = 'other';
+        $purok_street = $barangay = $city_municipality = $province = $zip_code = '';
+        $country = 'Philippines';
         $role = $db->sanitize($input['role'] ?? 'admin');
         $status = $db->sanitize($input['status'] ?? 'approved');
 
@@ -181,7 +202,7 @@ switch ($action) {
             $privileges = NULL;
         }
 
-        if (empty($username) || empty($first_name) || empty($last_name) || empty($email)) {
+        if (empty($username)) {
             echo json_encode(['success' => false, 'message' => 'Please fill in all required fields']);
             exit();
         }
@@ -192,33 +213,6 @@ switch ($action) {
         $uErr = Validation::validateUsername($username);
         if (!empty($uErr)) $vErrors = array_merge($vErrors, $uErr);
 
-        // Validate names with the same rules as the public Register form
-        $first_name = preg_replace('/\s+/', ' ', trim($first_name));
-        $middle_name = preg_replace('/\s+/', ' ', trim($middle_name));
-        $last_name = preg_replace('/\s+/', ' ', trim($last_name));
-        $vErrors = array_merge($vErrors, Validation::validateName($first_name, 'First Name'), Validation::validateName($last_name, 'Last Name'));
-        if ($middle_name !== '') {
-            $vErrors = array_merge($vErrors, Validation::validateName($middle_name, 'Middle Name'));
-        }
-
-        // Validate Email format
-        $eErr = Validation::validateEmail($email);
-        if (!empty($eErr)) $vErrors = array_merge($vErrors, $eErr);
-
-        // Validate Age (min 18)
-        if (!empty($birthdate)) {
-            $aErr = Validation::validateAge($birthdate);
-            if (!empty($aErr)) $vErrors = array_merge($vErrors, $aErr);
-        }
-
-        // Check Email uniqueness
-        $stmt = $conn->prepare("SELECT email FROM users WHERE email = ?");
-        $stmt->bind_param("s", $email);
-        $stmt->execute();
-        if ($stmt->get_result()->num_rows > 0) {
-            $vErrors[] = "Email address '$email' is already registered";
-        }
-        $stmt->close();
 
         // Check Username uniqueness
         $stmt = $conn->prepare("SELECT username FROM users WHERE username = ?");
@@ -234,13 +228,7 @@ switch ($action) {
             exit();
         }
 
-        // Calculate age
         $age = 0;
-        if (!empty($birthdate)) {
-            $bdate = new DateTime($birthdate);
-            $today = new DateTime();
-            $age = $today->diff($bdate)->y;
-        }
 
         // Generate a random temporary password — the superadmin no longer types one in;
         // it's emailed to the account holder and must be changed on first login.
@@ -255,21 +243,10 @@ switch ($action) {
         $stmt->bind_param("ssssssssisssssssssssi", $id_number, $username, $password_hash, $first_name, $middle_name, $last_name, $extension_name, $birthdate, $age, $email, $sex, $purok_street, $barangay, $city_municipality, $province, $country, $zip_code, $role, $status, $privileges, $mustChangePassword);
 
         if ($stmt->execute()) {
-            ActivityLogger::log('CREATE_ACCOUNT', "Created new {$role} account: @{$username} ({$first_name} {$last_name}, ID: {$id_number}).", 'User Management');
+            ActivityLogger::log('CREATE_ACCOUNT', "Created new {$role} account: @{$username} (ID: {$id_number}). Email and profile to be completed by the user on first login.", 'User Management');
 
-            $roleLabels = ['superadmin' => 'Super Administrator', 'admin' => 'Administrator', 'user' => 'Member'];
-            $roleLabel = $roleLabels[$role] ?? 'Member';
-            $recipientName = trim("$first_name $last_name");
-
-            // Sent on a detached background process — a synchronous SMTP handshake to
-            // Gmail measured 5s+ from this host with no loading feedback in the UI,
-            // which made account creation look hung. This returns almost immediately.
-            $emailDispatched = GymBrosMailer::sendAccountCreatedEmailInBackground($email, $recipientName, $username, $tempPassword, $roleLabel, $id_number);
-
-            $message = "Account '$username' ($role) created successfully with Account ID $id_number.";
-            $message .= $emailDispatched
-                ? " The temporary password is being emailed to $email."
-                : " Warning: the account was created but the welcome email could not be queued — please share the temporary password with the user manually.";
+            // No email yet, so the Super Admin hands the temporary password over in person
+            $message = "Account '$username' ($role) created successfully with Account ID $id_number. Give the user their temporary password.";
 
             // Only one Super Admin may be active at a time. Creating a new one
             // immediately deactivates the creator (blocked, same as any blocked
@@ -287,11 +264,132 @@ switch ($action) {
                 $message .= " Your Super Admin account is now deactivated — only one Super Admin may be active at a time. You will be logged out.";
             }
 
-            echo json_encode(['success' => true, 'message' => $message, 'id_number' => $id_number, 'temp_password' => $emailDispatched ? null : $tempPassword, 'self_demoted' => $selfDemoted]);
+            echo json_encode(['success' => true, 'message' => $message, 'id_number' => $id_number, 'temp_password' => $tempPassword, 'self_demoted' => $selfDemoted]);
         } else {
             echo json_encode(['success' => false, 'message' => 'Failed to create account: ' . $conn->error]);
         }
         $stmt->close();
+        break;
+
+    case 'promote_superadmin':
+        // Promote an Administrator to Super Admin, either as a reserve (deactivated)
+        // or as the new active Super Admin (handover: the current one is deactivated).
+        if (!$isSuperAdmin) {
+            echo json_encode(['success' => false, 'message' => 'Only the Super Admin can promote accounts']);
+            exit();
+        }
+        $targetUserId = $db->sanitize($input['user_id'] ?? '');
+        $mode = $input['mode'] ?? '';
+        if (!in_array($mode, ['reserve', 'handover'], true)) {
+            echo json_encode(['success' => false, 'message' => 'Choose how to promote this account']);
+            exit();
+        }
+
+        $stmt = $conn->prepare("SELECT u.*, (SELECT COUNT(*) FROM security_questions sq WHERE sq.user_id = u.id_number) AS sq_count FROM users u WHERE u.id_number = ?");
+        $stmt->bind_param("s", $targetUserId);
+        $stmt->execute();
+        $target = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$target) {
+            echo json_encode(['success' => false, 'message' => 'User not found']);
+            exit();
+        }
+
+        // Only a ready, trusted Administrator can become a Super Admin
+        $problems = [];
+        if ($target['role'] !== 'admin') $problems[] = 'only Administrator accounts can be promoted';
+        if ($target['status'] !== 'approved') $problems[] = 'the account must be Active (not pending or blocked)';
+        if (!empty($target['must_change_password']) || (int)$target['sq_count'] === 0 || trim((string)$target['first_name']) === '') {
+            $problems[] = 'they must finish their first sign-in setup (password, security questions and profile)';
+        }
+        if (trim((string)$target['email']) === '') $problems[] = 'the account needs an email address for password recovery';
+        if ($problems) {
+            echo json_encode(['success' => false, 'message' => "@{$target['username']} can't be promoted yet: " . implode('; ', $problems) . '.']);
+            exit();
+        }
+        if (Auth::countSuperAdminAccounts() >= MAX_SUPER_ADMINS) {
+            echo json_encode(['success' => false, 'message' => 'There are already ' . MAX_SUPER_ADMINS . ' Super Admin accounts, which is the limit. Change a deactivated Super Admin\'s role or delete that account first.']);
+            exit();
+        }
+
+        requireActorPassword($conn, $currentUser, $input, $targetUserId, 'promoted');
+
+        // A handover is only done when the exact username is typed back
+        if ($mode === 'handover' && (string)($input['confirm_username'] ?? '') !== $target['username']) {
+            echo json_encode(['success' => false, 'message' => 'The username you typed does not match. Nothing was changed.']);
+            exit();
+        }
+
+        $newStatus = $mode === 'handover' ? 'approved' : 'deactivated';
+        $superPrivs = json_encode(Auth::getDefaultPrivilegesForRole('superadmin'));
+        $stmt = $conn->prepare("UPDATE users SET role = 'superadmin', status = ?, privileges = ? WHERE id_number = ?");
+        $stmt->bind_param("sss", $newStatus, $superPrivs, $targetUserId);
+        if (!$stmt->execute()) {
+            echo json_encode(['success' => false, 'message' => 'Promotion failed. Please try again.']);
+            exit();
+        }
+        $stmt->close();
+
+        $selfDemoted = false;
+        if ($mode === 'handover') {
+            $demoteStmt = $conn->prepare("UPDATE users SET status = 'deactivated' WHERE id_number = ?");
+            $demoteStmt->bind_param("s", $currentUser['id_number']);
+            $selfDemoted = $demoteStmt->execute();
+            $demoteStmt->close();
+            ActivityLogger::log('PROMOTE_SUPERADMIN', "Promoted Administrator @{$target['username']} (ID: {$targetUserId}) to active Super Admin and handed over access; own account @{$currentUser['username']} is now deactivated.", 'User Management');
+            $msg = "@{$target['username']} is now the active Super Admin. Your account is deactivated and you will be signed out.";
+        } else {
+            ActivityLogger::log('PROMOTE_SUPERADMIN', "Promoted Administrator @{$target['username']} (ID: {$targetUserId}) to reserve Super Admin (deactivated until a handover).", 'User Management');
+            $msg = "@{$target['username']} is now a reserve Super Admin. They can sign in as Super Admin once you hand over access.";
+        }
+        echo json_encode(['success' => true, 'message' => $msg, 'self_demoted' => $selfDemoted]);
+        break;
+
+    case 'demote_account':
+        // Reserve Super Admin -> Administrator / Resident, or Administrator -> Resident
+        if (!$isSuperAdmin) {
+            echo json_encode(['success' => false, 'message' => 'Only the Super Admin can demote accounts']);
+            exit();
+        }
+        $targetUserId = $db->sanitize($input['user_id'] ?? '');
+        $toRole = $input['to'] ?? '';
+
+        $stmt = $conn->prepare("SELECT username, role, status FROM users WHERE id_number = ?");
+        $stmt->bind_param("s", $targetUserId);
+        $stmt->execute();
+        $target = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$target) {
+            echo json_encode(['success' => false, 'message' => 'User not found']);
+            exit();
+        }
+        if ($targetUserId === $currentUser['id_number']) {
+            echo json_encode(['success' => false, 'message' => "You can't demote yourself while you're the active Super Admin. Hand over access to another Super Admin first."]);
+            exit();
+        }
+
+        $allowed = ['superadmin' => ['admin', 'user'], 'admin' => ['user']][$target['role']] ?? [];
+        if (!in_array($toRole, $allowed, true)) {
+            echo json_encode(['success' => false, 'message' => "@{$target['username']} can't be demoted to that role."]);
+            exit();
+        }
+
+        requireActorPassword($conn, $currentUser, $input, $targetUserId, 'demoted');
+
+        // 'Deactivated' only exists for Super Admins, so a demoted reserve becomes Active
+        $newStatus = $target['status'] === 'deactivated' ? 'approved' : $target['status'];
+        $newPrivs = $toRole === 'admin' ? json_encode(Auth::getDefaultAdminPrivileges()) : null;
+        $stmt = $conn->prepare("UPDATE users SET role = ?, status = ?, privileges = ? WHERE id_number = ?");
+        $stmt->bind_param("ssss", $toRole, $newStatus, $newPrivs, $targetUserId);
+        if (!$stmt->execute()) {
+            echo json_encode(['success' => false, 'message' => 'Demotion failed. Please try again.']);
+            exit();
+        }
+        $stmt->close();
+
+        $labels = ['superadmin' => 'Super Admin', 'admin' => 'Administrator', 'user' => 'Resident'];
+        ActivityLogger::log('DEMOTE_ACCOUNT', "Demoted @{$target['username']} (ID: {$targetUserId}) from {$labels[$target['role']]} to {$labels[$toRole]}" . ($newStatus !== $target['status'] ? ' and set the account to Active' : '') . '.', 'User Management');
+        echo json_encode(['success' => true, 'message' => "@{$target['username']} is now " . ($toRole === 'admin' ? 'an Administrator' : 'a Resident') . " with " . ($toRole === 'admin' ? 'the standard Administrator privileges' : 'no admin privileges') . '.']);
         break;
 
     case 'update_user_info':
@@ -342,6 +440,15 @@ switch ($action) {
             exit();
         }
 
+        if ($isSuperAdmin && $newRole === 'superadmin' && $targetRole !== 'superadmin') {
+            echo json_encode(['success' => false, 'message' => 'Use the Promote button in the Accounts Console to make someone a Super Admin.']);
+            exit();
+        }
+        if ($isSuperAdmin && $targetRole === 'superadmin' && !empty($newRole) && $newRole !== 'superadmin') {
+            echo json_encode(['success' => false, 'message' => 'Use the Demote button in the Accounts Console to change a Super Admin\'s role.']);
+            exit();
+        }
+
         if ($isSuperAdmin && $newRole === 'superadmin' && $targetRole !== 'superadmin' && Auth::countSuperAdminAccounts() >= MAX_SUPER_ADMINS) {
             echo json_encode(['success' => false, 'message' => 'There are already ' . MAX_SUPER_ADMINS . ' Super Admin accounts, which is the limit. Change a deactivated Super Admin\'s role or delete that account before promoting someone else.']);
             exit();
@@ -357,6 +464,9 @@ switch ($action) {
             echo json_encode(['success' => false, 'message' => 'Only Super Admin accounts can be deactivated. Choose Approved, Pending or Blocked for this account.']);
             exit();
         }
+
+        // Every save from the edit form needs the admin's own password
+        requireActorPassword($conn, $currentUser, $input, $targetUserId, 'updated');
 
         // Calculate age
         $age = 0;
@@ -383,7 +493,8 @@ switch ($action) {
                 $rPriv = $stmtCheckPriv->get_result()->fetch_assoc();
                 $stmtCheckPriv->close();
                 $curPrivs = $rPriv['privileges'] ?? '';
-                if (empty($curPrivs) || $curPrivs === '{}' || $curPrivs === 'null') {
+                // A demoted Super Admin goes back to the standard Administrator privileges
+                if ($targetRole === 'superadmin' || empty($curPrivs) || $curPrivs === '{}' || $curPrivs === 'null') {
                     $query .= ", privileges=?";
                     $params[] = json_encode(Auth::getDefaultAdminPrivileges());
                     $types .= "s";
@@ -451,6 +562,9 @@ switch ($action) {
         $privilegesData = $input['privileges'] ?? [];
         $privilegesJson = is_array($privilegesData) ? json_encode($privilegesData) : $privilegesData;
 
+        // Changing what an account may do needs the Super Admin's password
+        requireActorPassword($conn, $currentUser, $input, $targetUserId, 'privileges');
+
         $stmt = $conn->prepare("UPDATE users SET privileges = ? WHERE id_number = ?");
         $stmt->bind_param("ss", $privilegesJson, $targetUserId);
 
@@ -476,6 +590,9 @@ switch ($action) {
             echo json_encode(['success' => false, 'message' => 'You cannot delete your own account']);
             exit();
         }
+
+        // Sending a delete request needs the admin's own password
+        requireActorPassword($conn, $currentUser, $input, $targetUserId, 'request');
 
         // Check target exists
         $stmt = $conn->prepare("SELECT username, role FROM users WHERE id_number = ?");
@@ -526,6 +643,9 @@ switch ($action) {
             exit();
         }
 
+        // Permanent deletion needs the Super Admin's password
+        requireActorPassword($conn, $currentUser, $input, $targetUserId, 'deleted');
+
         $stmt = $conn->prepare("DELETE FROM users WHERE id_number = ?");
         $stmt->bind_param("s", $targetUserId);
 
@@ -574,6 +694,21 @@ switch ($action) {
         if ($decision === 'approve' && $targetUserId === $currentUser['id_number']) {
             echo json_encode(['success' => false, 'message' => "You can't approve the deletion of your own account. Reject this request, or hand over Super Admin access first."]);
             exit();
+        }
+
+        // Deleting an account is permanent, so the Super Admin re-enters their password first
+        if ($decision === 'approve') {
+            $stmtPw = $conn->prepare("SELECT password_hash FROM users WHERE id_number = ?");
+            $stmtPw->bind_param("s", $currentUser['id_number']);
+            $stmtPw->execute();
+            $reviewerHash = $stmtPw->get_result()->fetch_assoc()['password_hash'] ?? '';
+            $stmtPw->close();
+
+            if (!password_verify((string)($input['password'] ?? ''), $reviewerHash)) {
+                ActivityLogger::log('REVIEW_DELETE_REQUEST', "Deletion of user ID {$targetUserId} (request #{$requestId}) was blocked: wrong Super Admin password.", 'Security');
+                echo json_encode(['success' => false, 'message' => 'Incorrect password. The account was not deleted.']);
+                exit();
+            }
         }
 
         $reviewerId = $currentUser['id_number'];

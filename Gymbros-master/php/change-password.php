@@ -238,11 +238,23 @@ $csrf_token = Security::generateCSRFToken();
                 <?php endif; ?>
               </a>
             </li>
-            <li>
-              <a href="privileges.php">
-                <i class="fas fa-user-shield"></i> <span>Privileges</span>
-              </a>
-            </li>
+            <?php $onPriv = basename($_SERVER['PHP_SELF']) === 'privileges.php'; $privSub = ($_GET['view'] ?? '') === 'roster' ? 'roster' : 'studio'; ?>
+          <li class="nav-group">
+            <?php if (!empty($isSuperAdmin)): ?>
+              <!-- Privileges opens into its two pages -->
+              <details <?php echo $onPriv ? 'open' : ''; ?>>
+                <summary class="<?php echo $onPriv ? 'is-current' : ''; ?>">
+                  <i class="fas fa-user-shield"></i> <span>Privileges</span> <i class="fas fa-chevron-down nav-caret" aria-hidden="true"></i>
+                </summary>
+                <ul class="nav-sub">
+                  <li><a href="privileges.php?view=studio" class="<?php echo $onPriv && $privSub === 'studio' ? 'active' : ''; ?>"><i class="fas fa-sliders"></i> <span>Privileges Studio</span></a></li>
+                  <li><a href="privileges.php?view=roster" class="<?php echo $onPriv && $privSub === 'roster' ? 'active' : ''; ?>"><i class="fas fa-table-list"></i> <span>Capability Roster</span></a></li>
+                </ul>
+              </details>
+            <?php else: ?>
+              <a href="privileges.php" class="<?php echo $onPriv ? 'active' : ''; ?>"><i class="fas fa-user-shield"></i> <span>Privileges</span></a>
+            <?php endif; ?>
+          </li>
             <?php if ($isSuperAdmin): ?>
               <li>
                 <a href="create_account.php">
@@ -348,7 +360,7 @@ $csrf_token = Security::generateCSRFToken();
 
                 <div class="form-field" style="margin-bottom: 18px;">
                   <label style="display: block; font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 8px;">
-                    <i class="fas fa-lock" style="color: var(--accent);"></i> Current Password *
+                    <i class="fas fa-lock" style="color: var(--accent);"></i> Current Password <span class="required-mark" aria-hidden="true">*</span>
                   </label>
                   <div style="position: relative;">
                     <input type="password" name="current_password" id="admin_current_password" required
@@ -367,25 +379,24 @@ $csrf_token = Security::generateCSRFToken();
 
                 <div class="form-field" style="margin-bottom: 18px;">
                   <label style="display: block; font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 8px;">
-                    <i class="fas fa-key" style="color: var(--accent);"></i> New Password *
+                    <i class="fas fa-key" style="color: var(--accent);"></i> New Password <span class="required-mark" aria-hidden="true">*</span>
                   </label>
                   <div style="position: relative;">
-                    <input type="password" name="new_password" id="admin_new_password" required
+                    <input type="password" name="new_password" id="admin_new_password" data-strength-meter required
                            style="width: 100%; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 12px 42px 12px 14px; color: #fff; font-size: 14px; outline: none; transition: border-color 0.2s;"
                            placeholder="Min 8 chars, uppercase, number & symbol">
                     <span onclick="togglePassword('admin_new_password')" style="position: absolute; right: 14px; top: 50%; transform: translateY(-50%); cursor: pointer; color: #94a3b8;">
                       <i class="fas fa-eye" id="admin_new_password-icon"></i>
                     </span>
                   </div>
-                  <div class="password-strength" id="admin_password_strength" style="margin-top: 6px;"></div>
                 </div>
 
                 <div class="form-field" style="margin-bottom: 25px;">
                   <label style="display: block; font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 8px;">
-                    <i class="fas fa-check-double" style="color: var(--accent);"></i> Confirm New Password *
+                    <i class="fas fa-check-double" style="color: var(--accent);"></i> Confirm New Password <span class="required-mark" aria-hidden="true">*</span>
                   </label>
                   <div style="position: relative;">
-                    <input type="password" name="confirm_password" id="admin_confirm_password" required
+                    <input type="password" name="confirm_password" id="admin_confirm_password" data-match-for="admin_new_password" required
                            style="width: 100%; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 12px 42px 12px 14px; color: #fff; font-size: 14px; outline: none; transition: border-color 0.2s;"
                            placeholder="Re-enter new password">
                     <span onclick="togglePassword('admin_confirm_password')" style="position: absolute; right: 14px; top: 50%; transform: translateY(-50%); cursor: pointer; color: #94a3b8;">
@@ -430,7 +441,7 @@ $csrf_token = Security::generateCSRFToken();
 
                 <div class="form-field" style="margin-bottom: 18px;">
                   <label style="display: block; font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 8px;">
-                    <i class="fas fa-shield-alt" style="color: var(--accent);"></i> 6-Digit One-Time PIN (OTP) *
+                    <i class="fas fa-shield-alt" style="color: var(--accent);"></i> 6-Digit One-Time PIN (OTP) <span class="required-mark" aria-hidden="true">*</span>
                   </label>
                   <input type="text" name="otp_code" id="admin_otp_code" maxlength="6" pattern="[0-9]{6}" required
                          style="width: 100%; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 12px 14px; color: #fff; font-size: 16px; letter-spacing: 4px; font-family: monospace; outline: none; transition: border-color 0.2s;"
@@ -439,10 +450,10 @@ $csrf_token = Security::generateCSRFToken();
 
                 <div class="form-field" style="margin-bottom: 18px;">
                   <label style="display: block; font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 8px;">
-                    <i class="fas fa-key" style="color: var(--accent);"></i> New Password *
+                    <i class="fas fa-key" style="color: var(--accent);"></i> New Password <span class="required-mark" aria-hidden="true">*</span>
                   </label>
                   <div style="position: relative;">
-                    <input type="password" name="new_password" id="admin_otp_new_password" required
+                    <input type="password" name="new_password" id="admin_otp_new_password" data-strength-meter required
                            style="width: 100%; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 12px 42px 12px 14px; color: #fff; font-size: 14px; outline: none; transition: border-color 0.2s;"
                            placeholder="Min 8 chars, uppercase, number & symbol">
                     <span onclick="togglePassword('admin_otp_new_password')" style="position: absolute; right: 14px; top: 50%; transform: translateY(-50%); cursor: pointer; color: #94a3b8;">
@@ -453,10 +464,10 @@ $csrf_token = Security::generateCSRFToken();
 
                 <div class="form-field" style="margin-bottom: 25px;">
                   <label style="display: block; font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 8px;">
-                    <i class="fas fa-check-double" style="color: var(--accent);"></i> Confirm New Password *
+                    <i class="fas fa-check-double" style="color: var(--accent);"></i> Confirm New Password <span class="required-mark" aria-hidden="true">*</span>
                   </label>
                   <div style="position: relative;">
-                    <input type="password" name="confirm_password" id="admin_otp_confirm_password" required
+                    <input type="password" name="confirm_password" id="admin_otp_confirm_password" data-match-for="admin_otp_new_password" required
                            style="width: 100%; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 12px 42px 12px 14px; color: #fff; font-size: 14px; outline: none; transition: border-color 0.2s;"
                            placeholder="Re-enter new password">
                     <span onclick="togglePassword('admin_otp_confirm_password')" style="position: absolute; right: 14px; top: 50%; transform: translateY(-50%); cursor: pointer; color: #94a3b8;">
@@ -548,7 +559,7 @@ $csrf_token = Security::generateCSRFToken();
           <input type="hidden" name="action_type" value="current">
 
           <div class="form-group">
-            <label class="form-label">Current Password</label>
+            <label class="form-label">Current Password <span class="required-mark" aria-hidden="true">*</span></label>
             <div class="input-with-icon">
               <i class="fas fa-lock input-icon"></i>
               <input type="password" name="current_password" id="user_current_password" class="form-input" required>
@@ -564,22 +575,21 @@ $csrf_token = Security::generateCSRFToken();
           </div>
 
           <div class="form-group">
-            <label class="form-label">New Password</label>
+            <label class="form-label">New Password <span class="required-mark" aria-hidden="true">*</span></label>
             <div class="input-with-icon">
               <i class="fas fa-key input-icon"></i>
-              <input type="password" name="new_password" id="user_new_password" class="form-input" required>
+              <input type="password" name="new_password" id="user_new_password" data-strength-meter class="form-input" required>
               <span class="password-toggle" onclick="togglePassword('user_new_password')">
                 <i class="fas fa-eye" id="user_new_password-icon"></i>
               </span>
             </div>
-            <div class="password-strength" id="user_password_strength"></div>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Confirm New Password</label>
+            <label class="form-label">Confirm New Password <span class="required-mark" aria-hidden="true">*</span></label>
             <div class="input-with-icon">
               <i class="fas fa-key input-icon"></i>
-              <input type="password" name="confirm_password" id="user_confirm_password" class="form-input" required>
+              <input type="password" name="confirm_password" id="user_confirm_password" data-match-for="user_new_password" class="form-input" required>
               <span class="password-toggle" onclick="togglePassword('user_confirm_password')">
                 <i class="fas fa-eye" id="user_confirm_password-icon"></i>
               </span>
@@ -613,7 +623,7 @@ $csrf_token = Security::generateCSRFToken();
           <input type="hidden" name="action_type" value="reset_with_otp">
 
           <div class="form-group">
-            <label class="form-label">6-Digit One-Time PIN (OTP)</label>
+            <label class="form-label">6-Digit One-Time PIN (OTP) <span class="required-mark" aria-hidden="true">*</span></label>
             <div class="input-with-icon">
               <i class="fas fa-shield-alt input-icon"></i>
               <input type="text" name="otp_code" id="user_otp_code" class="form-input" maxlength="6" pattern="[0-9]{6}" placeholder="Enter 6-digit OTP" required>
@@ -621,10 +631,10 @@ $csrf_token = Security::generateCSRFToken();
           </div>
 
           <div class="form-group">
-            <label class="form-label">New Password</label>
+            <label class="form-label">New Password <span class="required-mark" aria-hidden="true">*</span></label>
             <div class="input-with-icon">
               <i class="fas fa-key input-icon"></i>
-              <input type="password" name="new_password" id="user_otp_new_password" class="form-input" required>
+              <input type="password" name="new_password" id="user_otp_new_password" data-strength-meter class="form-input" required>
               <span class="password-toggle" onclick="togglePassword('user_otp_new_password')">
                 <i class="fas fa-eye" id="user_otp_new_password-icon"></i>
               </span>
@@ -632,10 +642,10 @@ $csrf_token = Security::generateCSRFToken();
           </div>
 
           <div class="form-group">
-            <label class="form-label">Confirm New Password</label>
+            <label class="form-label">Confirm New Password <span class="required-mark" aria-hidden="true">*</span></label>
             <div class="input-with-icon">
               <i class="fas fa-key input-icon"></i>
-              <input type="password" name="confirm_password" id="user_otp_confirm_password" class="form-input" required>
+              <input type="password" name="confirm_password" id="user_otp_confirm_password" data-match-for="user_otp_new_password" class="form-input" required>
               <span class="password-toggle" onclick="togglePassword('user_otp_confirm_password')">
                 <i class="fas fa-eye" id="user_otp_confirm_password-icon"></i>
               </span>
@@ -657,6 +667,7 @@ $csrf_token = Security::generateCSRFToken();
 
   <script src="../js/loader.js?v=<?php echo time(); ?>"></script>
   <script src="../js/validation.js?v=<?php echo time(); ?>"></script>
+<script src="../js/password_strength.js?v=<?php echo filemtime(__DIR__ . '/../js/password_strength.js'); ?>"></script>
   <script>
     function switchAdminPasswordMode(mode) {
       document.getElementById('admin-tab-current').classList.toggle('active', mode === 'current');
