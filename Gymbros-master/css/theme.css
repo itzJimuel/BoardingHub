@@ -1792,3 +1792,98 @@ body.bh-auth .container.profile-wide { overflow: visible; }
 /* Login is already in the header, so the Questions step drops this line to fit the screen */
 .container.fp-step-2 .fp-remember { display: none; }
 .container.fp-step-4 .fp-remember { margin-top: 0.75rem !important; }
+
+/* Register step 2: address and account side by side so the step fits one screen */
+@media (min-width: 900px) {
+  body.bh-auth .container:has(.form-step[data-step="2"].active) { max-width: 1040px; padding-top: 20px; padding-bottom: 20px; overflow: visible; }
+  .container:has(.form-step[data-step="2"].active) .form-logo { display: none; }
+  .container:has(.form-step[data-step="2"].active) .form-title { margin-bottom: 10px; }
+  .container:has(.form-step[data-step="2"].active) .progress-steps { margin-bottom: 12px; }
+  .form-step[data-step="2"] > .form-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    column-gap: 22px;
+    align-items: start;
+    margin-bottom: 12px;
+  }
+  .form-step[data-step="2"] > .form-section > * { grid-column: 1; }
+  .form-step[data-step="2"] > .form-section > .form-section {
+    grid-column: 2;
+    grid-row: 1 / span 6;
+    margin: 0;
+  }
+  .form-step[data-step="2"] .form-group { margin-bottom: 10px; }
+  .form-step[data-step="2"] .ac-help { margin-bottom: 10px; }
+  .form-step[data-step="2"] .form-navigation { margin-top: 0; }
+}
+
+/* Accounts table: single Actions dropdown */
+.actions-trigger {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 7px 14px; border-radius: 999px;
+  background: var(--bh-primary-soft); border: 1px solid rgba(59, 130, 246, 0.38);
+  color: #bfdbfe; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.actions-trigger i { font-size: 10px; transition: transform .15s; }
+.actions-trigger:hover, .actions-trigger.is-open { background: var(--bh-primary-600); border-color: var(--bh-primary-600); color: #fff; }
+.actions-trigger.is-open i { transform: rotate(180deg); }
+.actions-menu {
+  position: fixed; inset: auto; margin: 0;
+  min-width: 180px; padding: 6px;
+  background: #0f1830; border: 1px solid var(--bh-border-strong); border-radius: 12px;
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.8);
+  color: #e2e8f0;
+}
+.actions-menu:popover-open { display: flex; flex-direction: column; gap: 2px; }
+.actions-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 9px 12px; border: 0; border-radius: 8px; background: transparent;
+  color: #e2e8f0; font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.actions-item i { width: 16px; text-align: center; }
+.actions-item:hover, .actions-item:focus-visible { background: rgba(255, 255, 255, 0.06); outline: none; }
+.actions-item.tone-success i { color: #34d399; }
+.actions-item.tone-warn i { color: #fbbf24; }
+.actions-item.tone-role i { color: #c4b5fd; }
+.actions-item.tone-primary i { color: #93c5fd; }
+.actions-item.tone-danger { color: #fca5a5; }
+.actions-item.tone-danger i { color: #f87171; }
+.actions-item.tone-danger:hover { background: var(--bh-danger-soft); }
+button.page-link-btn { font: inherit; cursor: pointer; }
+button.page-link-btn:disabled { cursor: default; }
+.logs-pagination-wrapper[hidden] { display: none; }
+
+/* Profile setup: live format hints under each field */
+.profile-setup-form .form-group { position: relative; }
+.profile-setup-form .field-hint { display: block; margin-top: 4px; font-size: 11px; line-height: 1.3; color: #64748b; min-height: 14px; }
+.profile-setup-form .field-hint.is-error { color: #f87171; }
+.profile-setup-form .field-hint.is-ok { color: #34d399; }
+.profile-setup-form .form-input.is-invalid { border-color: rgba(239, 68, 68, 0.7); box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12); }
+.container.profile-wide .profile-setup-form .form-group { margin-bottom: 8px; }
+
+/* Recovery step 2: three question pickers side by side, like the setup screen */
+body.bh-auth .container.fp-step-2 { max-width: 1000px; }
+.container.fp-step-2 .security-setup-grid select.form-input { margin-bottom: 10px !important; }
+.container.fp-step-2 .security-setup-grid .form-label { font-size: 13px; }
+.container.fp-step-2 form > .btn { margin-top: 8px; }
+
+/* Live field checks (js/live_rules.js): every broken rule listed under the field */
+.live-errors { display: none; flex-direction: column; gap: 2px; margin-top: 5px; font-size: 11.5px; line-height: 1.4; color: #f87171; text-align: left; }
+.live-errors i { margin-right: 3px; }
+form.has-live-rules .form-input.is-invalid,
+form.has-live-rules select.is-invalid { border-color: rgba(239, 68, 68, 0.75) !important; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12) !important; }
+form.has-live-rules .form-input.is-valid { border-color: rgba(16, 185, 129, 0.55); }
+/* The older Register checks still run, but only this list is shown */
+form.has-live-rules .field-error { display: none !important; }
+form.has-live-rules .form-group.has-error { padding-bottom: 0; margin-bottom: 8px; min-height: 0; }
+
+/* Summary banner when a form is submitted with mistakes */
+.live-summary { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca; font-size: 13px; text-align: left; }
+.live-summary strong { display: block; color: #fca5a5; margin-bottom: 6px; }
+.live-summary-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.live-summary-links button { padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.15); color: #fee2e2; font: inherit; font-size: 12px; cursor: pointer; }
+.live-summary-links button:hover { background: rgba(239, 68, 68, 0.3); }
+.live-summary.is-shaking { animation: live-shake .35s ease; }
+@keyframes live-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .live-summary.is-shaking { animation: none; } }

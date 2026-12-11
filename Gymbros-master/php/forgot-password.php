@@ -79,6 +79,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = "No account found with that User ID. Check the ID and try again.";
       } elseif (($foundUser['status'] ?? 'approved') === 'blocked') {
         $errors[] = "This account has been blocked by an administrator. Please contact support.";
+      } elseif (($foundUser['status'] ?? 'approved') === 'pending') {
+        $errors[] = "This account is still waiting for administrator approval. You can reset your password once the account has been approved.";
       } else {
         clearRecoverySession();
         $_SESSION['otp_reset_user'] = [
@@ -117,14 +119,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       $step = 1;
     } else {
       $step = 2;
-      $ans1 = trim($_POST['security_answer1'] ?? '');
-      $ans2 = trim($_POST['security_answer2'] ?? '');
-      $ans3 = trim($_POST['security_answer3'] ?? '');
+      // The user picks each question from the full list (their saved questions are not shown),
+      // so a pair only counts when the question is one they saved AND the answer matches it
+      $picked = [];
+      for ($i = 1; $i <= 3; $i++) {
+        $picked[] = [trim($_POST["security_question$i"] ?? ''), trim($_POST["security_answer$i"] ?? '')];
+      }
+      $pickedQuestions = array_column($picked, 0);
 
-      if (empty($ans1) || empty($ans2) || empty($ans3)) {
-        $errors[] = "Please provide answers to all 3 security questions.";
-      } elseif (!Auth::verifySecurityAnswers($_SESSION['otp_reset_user']['id_number'], [$ans1, $ans2, $ans3])) {
-        $errors[] = "Security answer verification failed. You must answer at least 2 out of 3 questions correctly to proceed.";
+      $recoveryPassed = false;
+      if (!in_array('', array_merge($pickedQuestions, array_column($picked, 1)), true) && count(array_unique($pickedQuestions)) === 3) {
+        $stmtA = $conn->prepare("SELECT question1, question2, question3, answer1_hash, answer2_hash, answer3_hash FROM security_questions WHERE user_id = ? LIMIT 1");
+        $stmtA->bind_param("s", $_SESSION['otp_reset_user']['id_number']);
+        $stmtA->execute();
+        $saved = $stmtA->get_result()->fetch_assoc();
+        $stmtA->close();
+        $correct = 0;
+        if ($saved) {
+          foreach ($picked as [$pq, $pa]) {
+            for ($k = 1; $k <= 3; $k++) {
+              if ($saved["question$k"] === $pq) {
+                if (Security::verifyAnswer($pa, $saved["answer{$k}_hash"], $conn)) $correct++;
+                break;
+              }
+            }
+          }
+        }
+        $recoveryPassed = $correct >= 2;
+      }
+
+      if (in_array('', array_merge($pickedQuestions, array_column($picked, 1)), true)) {
+        $errors[] = "Please choose a question and enter an answer in all 3 boxes.";
+      } elseif (count(array_unique($pickedQuestions)) !== 3) {
+        $errors[] = "Please choose 3 different questions.";
+      } elseif (!$recoveryPassed) {
+        $errors[] = "Verification failed. Choose the questions you set up and answer them: at least 2 of 3 must be correct.";
       } else {
         $_SESSION['questions_passed_user_id'] = $_SESSION['otp_reset_user']['id_number'];
         $step = 3;
@@ -317,14 +346,17 @@ if (isset($_SESSION['otp_reset_user']['email'])) {
         <span>Enter your <strong>User ID</strong>. You'll answer your <strong>secret questions</strong> first, then enter a <strong>One-Time PIN</strong> sent to your email.</span>
       </div>
 
-      <form method="POST" action="forgot-password.php?step=1">
+      <form method="POST" data-live-rules action="forgot-password.php?step=1">
         <input type="hidden" name="action" value="request_reset">
 
         <div class="form-group">
           <label class="form-label" for="user_id">User ID <span class="required-mark" aria-hidden="true">*</span></label>
           <div class="input-with-icon">
             <i class="fas fa-id-card input-icon"></i>
-            <input type="text" name="user_id" id="user_id" class="form-input" placeholder="e.g. 2026-0001" value="<?php echo htmlspecialchars($_POST['user_id'] ?? ''); ?>" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus>
+            <input type="password" name="user_id" id="user_id" class="form-input" placeholder="e.g. 2026-0001" value="<?php echo htmlspecialchars($_POST['user_id'] ?? ''); ?>" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus>
+            <span class="password-toggle" onclick="togglePassword('user_id')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); togglePassword('user_id'); }" role="button" tabindex="0" aria-label="Show or hide User ID">
+              <i class="fas fa-eye" id="user_id-icon"></i>
+            </span>
           </div>
         </div>
 
@@ -337,27 +369,33 @@ if (isset($_SESSION['otp_reset_user']['email'])) {
       <div style="background: rgba(30, 41, 59, 0.8); border: 1px solid rgba(37, 99, 235, 0.3); border-radius: 12px; padding: 8px 12px; margin-bottom: 12px;">
         <p style="font-size: 12.5px; color: #cbd5e1; margin: 0; line-height: 1.5;">
           <i class="fas fa-info-circle" style="color: #2563eb;"></i>
-          Answer your secret questions. <strong>At least 2 of 3 must be correct.</strong> Then a One-Time PIN is sent to your email.
+          Choose the 3 questions you set up and answer them. <strong>At least 2 of 3 must be correct.</strong> Then a One-Time PIN is sent to your email.
         </p>
       </div>
 
-      <form method="POST" action="forgot-password.php?step=2">
+      <form method="POST" data-live-rules action="forgot-password.php?step=2">
         <input type="hidden" name="action" value="verify_questions">
 
+        <div class="security-setup-grid">
         <?php for ($q = 1; $q <= 3; $q++): ?>
-          <div class="form-group" style="margin-bottom: <?php echo $q === 3 ? 20 : 16; ?>px;">
-            <label class="form-label" for="security_answer<?php echo $q; ?>" style="font-size: 13px; color: #06b6d4;">
-              <?php echo $q; ?>. <?php echo htmlspecialchars($_SESSION['sec_questions']["question$q"]); ?> <span class="required-mark" aria-hidden="true">*</span>
-            </label>
+          <div class="form-group">
+            <label class="form-label" for="security_question<?php echo $q; ?>">Security Question <?php echo $q; ?> <span class="required-mark" aria-hidden="true">*</span></label>
+            <select name="security_question<?php echo $q; ?>" id="security_question<?php echo $q; ?>" class="form-input" required>
+              <option value="">Select a question</option>
+              <?php foreach (Security::SECURITY_QUESTIONS as $sq): ?>
+                <option value="<?php echo htmlspecialchars($sq); ?>" <?php echo ($_POST["security_question$q"] ?? '') === $sq ? 'selected' : ''; ?>><?php echo htmlspecialchars($sq); ?></option>
+              <?php endforeach; ?>
+            </select>
             <div class="input-with-icon">
-              <i class="fas fa-shield-alt input-icon"></i>
-              <input type="password" name="security_answer<?php echo $q; ?>" id="security_answer<?php echo $q; ?>" class="form-input" placeholder="Enter answer..." required <?php echo $q === 1 ? 'autofocus' : ''; ?>>
+              <i class="fas fa-key input-icon"></i>
+              <input type="password" name="security_answer<?php echo $q; ?>" id="security_answer<?php echo $q; ?>" class="form-input" placeholder="Enter your answer" required>
               <span class="password-toggle" onclick="togglePassword('security_answer<?php echo $q; ?>')">
                 <i class="fas fa-eye" id="security_answer<?php echo $q; ?>-icon"></i>
               </span>
             </div>
           </div>
         <?php endfor; ?>
+        </div>
 
         <button type="submit" class="btn"><i class="fas fa-arrow-right"></i> Verify Answers &amp; Send PIN</button>
       </form>
@@ -393,7 +431,7 @@ if (isset($_SESSION['otp_reset_user']['email'])) {
         </p>
       </div>
 
-      <form method="POST" action="forgot-password.php?step=3">
+      <form method="POST" data-live-rules action="forgot-password.php?step=3">
         <input type="hidden" name="action" value="verify_otp">
 
         <div class="form-group">
@@ -424,7 +462,7 @@ if (isset($_SESSION['otp_reset_user']['email'])) {
         <i class="fas fa-shield-check"></i> Account identity confirmed! Please create a new secure password.
       </p>
 
-      <form method="POST" action="forgot-password.php?step=4">
+      <form method="POST" data-live-rules action="forgot-password.php?step=4">
         <input type="hidden" name="action" value="reset_password">
 
         <div class="form-group">
@@ -460,6 +498,7 @@ if (isset($_SESSION['otp_reset_user']['email'])) {
 
   <script src="../js/validation.js"></script>
 <script src="../js/password_strength.js?v=<?php echo filemtime(__DIR__ . '/../js/password_strength.js'); ?>"></script>
+  <script src="../js/security_questions.js?v=<?php echo filemtime(__DIR__ . '/../js/security_questions.js'); ?>"></script>
   <script>
     function togglePassword(inputId) {
       const input = document.getElementById(inputId);
@@ -510,6 +549,7 @@ if (isset($_SESSION['otp_reset_user']['email'])) {
       render();
     })();
   </script>
+  <script src="../js/live_rules.js?v=<?php echo filemtime(__DIR__ . '/../js/live_rules.js'); ?>"></script>
 </body>
 
 </html>

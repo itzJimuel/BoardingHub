@@ -56,8 +56,8 @@ function requireActorPassword($conn, $currentUser, $input, $targetUserId, $verb 
     $stmtPw->close();
 
     if (!password_verify((string)($input['password'] ?? ''), $actorHash)) {
-        $logAction = ['deleted' => 'DELETE_ACCOUNT', 'updated' => 'UPDATE_USER_INFO', 'promoted' => 'PROMOTE_SUPERADMIN', 'demoted' => 'DEMOTE_ACCOUNT', 'privileges' => 'GRANT_PRIVILEGES', 'request' => 'REQUEST_DELETE'][$verb] ?? 'UPDATE_STATUS';
-        $what = ['deleted' => 'Deletion', 'updated' => 'Update', 'promoted' => 'Promotion', 'demoted' => 'Demotion', 'privileges' => 'Privilege change', 'request' => 'Delete request'][$verb] ?? 'Block';
+        $logAction = ['deleted' => 'DELETE_ACCOUNT', 'updated' => 'UPDATE_USER_INFO', 'promoted' => 'PROMOTE_SUPERADMIN', 'demoted' => 'DEMOTE_ACCOUNT', 'privileges' => 'GRANT_PRIVILEGES', 'request' => 'REQUEST_DELETE', 'approved' => 'UPDATE_STATUS'][$verb] ?? 'UPDATE_STATUS';
+        $what = ['deleted' => 'Deletion', 'updated' => 'Update', 'promoted' => 'Promotion', 'demoted' => 'Demotion', 'privileges' => 'Privilege change', 'request' => 'Delete request', 'approved' => 'Approval'][$verb] ?? 'Block';
         ActivityLogger::log($logAction, "{$what} of user '{$targetUserId}' was stopped: wrong password entered by @{$currentUser['username']}.", 'User Management');
         $notDone = ['privileges' => 'The privileges were not changed.', 'request' => 'The delete request was not sent.'][$verb] ?? "The account was not {$verb}.";
         echo json_encode(['success' => false, 'message' => "Incorrect password. {$notDone}"]);
@@ -108,6 +108,11 @@ switch ($action) {
         // Blocking needs the admin's own password, same as deleting
         if ($newStatus === 'blocked' && $targetRow['status'] !== 'blocked') {
             requireActorPassword($conn, $currentUser, $input, $targetUserId);
+        }
+
+        // Approving or unblocking also needs the password
+        if ($newStatus === 'approved' && $targetRow['status'] !== 'approved') {
+            requireActorPassword($conn, $currentUser, $input, $targetUserId, 'approved');
         }
 
         // Unblocking a Super Admin returns them to deactivated: only a handover makes one active
@@ -409,6 +414,32 @@ switch ($action) {
         $newRole = isset($input['role']) ? $db->sanitize($input['role']) : null;
         $newStatus = isset($input['status']) ? $db->sanitize($input['status']) : null;
 
+        // Same format rules as Register and the first-login profile step
+        $fieldErrors = Validation::validateUsername($username);
+        // New accounts have no name or email until the user finishes first-login setup, so blanks are allowed here
+        foreach (['First Name' => $first_name, 'Middle Name' => $middle_name, 'Last Name' => $last_name] as $label => $val) {
+            if ($val !== '') $fieldErrors = array_merge($fieldErrors, Validation::validateName($val, $label));
+        }
+        if ($email !== '') $fieldErrors = array_merge($fieldErrors, Validation::validateEmail($email));
+        if ($birthdate !== '') $fieldErrors = array_merge($fieldErrors, Validation::validateAge($birthdate));
+        if ($sex !== '' && !in_array($sex, ['male', 'female', 'other'], true)) $fieldErrors[] = 'Invalid sex option';
+        foreach (['Purok/Street' => $purok_street, 'Barangay' => $barangay, 'City/Municipality' => $city_municipality, 'Province' => $province] as $label => $val) {
+            if ($val !== '') $fieldErrors = array_merge($fieldErrors, Validation::validateAddressField($val, $label));
+        }
+        if ($zip_code !== '') $fieldErrors = array_merge($fieldErrors, Validation::validateZipCode($zip_code));
+        if (!$fieldErrors) {
+            $dup = $conn->prepare("SELECT username, email FROM users WHERE (username = ? OR (email = ? AND email <> '')) AND id_number <> ? LIMIT 1");
+            $dup->bind_param("sss", $username, $email, $targetUserId);
+            $dup->execute();
+            $dupRow = $dup->get_result()->fetch_assoc();
+            $dup->close();
+            if ($dupRow) $fieldErrors[] = strcasecmp($dupRow['username'], $username) === 0 ? 'That username is already taken' : 'That email is already used by another account';
+        }
+        if ($fieldErrors) {
+            echo json_encode(['success' => false, 'message' => $fieldErrors[0], 'errors' => $fieldErrors]);
+            exit();
+        }
+
         // Check target user role
         $stmt = $conn->prepare("SELECT role, status, email_verified FROM users WHERE id_number = ?");
         $stmt->bind_param("s", $targetUserId);
@@ -696,8 +727,8 @@ switch ($action) {
             exit();
         }
 
-        // Deleting an account is permanent, so the Super Admin re-enters their password first
-        if ($decision === 'approve') {
+        // Both decisions are final, so the Super Admin re-enters their password first
+        {
             $stmtPw = $conn->prepare("SELECT password_hash FROM users WHERE id_number = ?");
             $stmtPw->bind_param("s", $currentUser['id_number']);
             $stmtPw->execute();
@@ -705,6 +736,11 @@ switch ($action) {
             $stmtPw->close();
 
             if (!password_verify((string)($input['password'] ?? ''), $reviewerHash)) {
+                if ($decision === 'reject') {
+                    ActivityLogger::log('REVIEW_DELETE_REQUEST', "Rejection of request #{$requestId} was blocked: wrong Super Admin password.", 'Security');
+                    echo json_encode(['success' => false, 'message' => 'Incorrect password. The request was not rejected.']);
+                    exit();
+                }
                 ActivityLogger::log('REVIEW_DELETE_REQUEST', "Deletion of user ID {$targetUserId} (request #{$requestId}) was blocked: wrong Super Admin password.", 'Security');
                 echo json_encode(['success' => false, 'message' => 'Incorrect password. The account was not deleted.']);
                 exit();
