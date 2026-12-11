@@ -27,7 +27,9 @@ $conn = $db->getConnection();
 $directoryUsers = [];
 $totalAccounts = 0;
 $matchingAccounts = 0;
-$accountsPerPage = 6;
+// Rows per page: picked from the Rows dropdown under the table, 6 by default
+$accountsRowsChoices = [5, 6, 10, 20, 50];
+$accountsPerPage = in_array((int)($_GET['rows'] ?? 0), $accountsRowsChoices, true) ? (int)$_GET['rows'] : 6;
 $accountsPage = max(1, (int)($_GET['page'] ?? 1));
 $accountsTotalPages = 1;
 $accountsOffset = 0;
@@ -52,10 +54,10 @@ $filterCounts = ['all' => 0, 'pending' => 0, 'staff' => 0, 'blocked' => 0];
 // Accounts directory link that keeps the current search, card filter and filter-bar values
 function accountsPageUrl($page, $search, $filter = '')
 {
-  global $accountIdFilter, $accountRole, $accountStatus;
+  global $accountIdFilter, $accountRole, $accountStatus, $accountsPerPage;
   $params = array_filter([
     'filter' => $filter, 'id' => $accountIdFilter, 'role' => $accountRole, 'status' => $accountStatus,
-    'search' => $search, 'page' => $page > 1 ? $page : ''
+    'search' => $search, 'rows' => $accountsPerPage !== 6 ? $accountsPerPage : '', 'page' => $page > 1 ? $page : ''
   ], fn($v) => $v !== '');
   return 'dashboard.php' . ($params ? '?' . http_build_query($params) : '');
 }
@@ -627,6 +629,7 @@ $csrfToken = Security::generateCSRFToken();
 
             <!-- Filter bar: text boxes apply on Enter, dropdowns apply as soon as one is picked -->
             <form class="account-filter-bar" method="get" action="dashboard.php" role="search">
+              <?php if ($accountsPerPage !== 6): ?><input type="hidden" name="rows" value="<?php echo $accountsPerPage; ?>"><?php endif; ?>
               <?php if ($accountFilter !== ''): ?>
                 <input type="hidden" name="filter" value="<?php echo htmlspecialchars($accountFilter); ?>">
               <?php endif; ?>
@@ -776,32 +779,30 @@ $csrfToken = Security::generateCSRFToken();
                             if ($u['role'] === 'admin' || $isDeactivatedSuperAdmin) $roleActions[] = 'demote';
                           }
                         ?>
-                        <!-- Four fixed slots so the same kind of button lines up in every row: status, role, edit, delete -->
+                        <!-- One Actions button that opens a menu (popover sits in the top layer, so the table can't clip it) -->
+                        <?php $menuId = 'act-' . preg_replace('/[^A-Za-z0-9_-]/', '', $u['id_number']); ?>
                         <div class="table-actions-cell">
-                          <span class="action-slot">
+                          <button type="button" class="actions-trigger" popovertarget="<?php echo $menuId; ?>" aria-haspopup="menu">
+                            Actions <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                          </button>
+                          <div class="actions-menu" id="<?php echo $menuId; ?>" popover role="menu">
                             <?php if ($u['status'] === 'pending'): ?>
-                              <button class="action-btn btn-approve" onclick="updateUserStatus('<?php echo $uid; ?>', 'approved')" title="Approve Account"><i class="fas fa-check"></i></button>
+                              <button type="button" role="menuitem" class="actions-item tone-success" onclick="updateUserStatus('<?php echo $uid; ?>', 'approved')"><i class="fas fa-check"></i> Approve</button>
                             <?php elseif ($u['status'] === 'blocked'): ?>
-                              <button class="action-btn btn-approve" onclick="updateUserStatus('<?php echo $uid; ?>', 'approved')" title="Unblock Account"><i class="fas fa-unlock"></i></button>
+                              <button type="button" role="menuitem" class="actions-item tone-success" onclick="updateUserStatus('<?php echo $uid; ?>', 'approved')"><i class="fas fa-unlock"></i> Unblock</button>
                             <?php elseif (($u['status'] === 'approved' && $u['role'] !== 'superadmin') || ($isDeactivatedSuperAdmin && $isSuperAdmin)): ?>
-                              <button class="action-btn btn-block" onclick="updateUserStatus('<?php echo $uid; ?>', 'blocked')" title="Block Account"><i class="fas fa-ban"></i></button>
+                              <button type="button" role="menuitem" class="actions-item tone-warn" onclick="updateUserStatus('<?php echo $uid; ?>', 'blocked')"><i class="fas fa-ban"></i> Block</button>
                             <?php endif; ?>
-                          </span>
-                          <span class="action-slot">
                             <?php if ($roleActions): ?>
-                              <button class="action-btn btn-role" onclick="openRoleActions('<?php echo $uid; ?>', '<?php echo $uname; ?>', '<?php echo $u['role']; ?>', '<?php echo implode(',', $roleActions); ?>')" title="Change role"><i class="fas fa-user-gear"></i></button>
+                              <button type="button" role="menuitem" class="actions-item tone-role" onclick="openRoleActions('<?php echo $uid; ?>', '<?php echo $uname; ?>', '<?php echo $u['role']; ?>', '<?php echo implode(',', $roleActions); ?>')"><i class="fas fa-user-gear"></i> Change role</button>
                             <?php endif; ?>
-                          </span>
-                          <span class="action-slot">
-                            <button class="action-btn btn-edit" onclick="openEditUserModal('<?php echo $uid; ?>')" title="Edit User"><i class="fas fa-edit"></i></button>
-                          </span>
-                          <span class="action-slot">
+                            <button type="button" role="menuitem" class="actions-item tone-primary" onclick="openEditUserModal('<?php echo $uid; ?>')"><i class="fas fa-edit"></i> Edit</button>
                             <?php if ($isSuperAdmin && $u['id_number'] !== $user['id_number']): ?>
-                              <button class="action-btn btn-delete" onclick="openDirectDeleteModal('<?php echo $uid; ?>', '<?php echo $uname; ?>')" title="Delete Account"><i class="fas fa-trash"></i></button>
+                              <button type="button" role="menuitem" class="actions-item tone-danger" onclick="openDirectDeleteModal('<?php echo $uid; ?>', '<?php echo $uname; ?>')"><i class="fas fa-trash"></i> Delete</button>
                             <?php elseif (!$isSuperAdmin && $u['role'] === 'user'): ?>
-                              <button class="action-btn btn-delete" onclick="openDeleteRequestModal('<?php echo $uid; ?>', '<?php echo $uname; ?>')" title="Request Deletion"><i class="fas fa-trash-alt"></i></button>
+                              <button type="button" role="menuitem" class="actions-item tone-danger" onclick="openDeleteRequestModal('<?php echo $uid; ?>', '<?php echo $uname; ?>')"><i class="fas fa-trash-alt"></i> Request delete</button>
                             <?php endif; ?>
-                          </span>
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -826,17 +827,17 @@ $csrfToken = Security::generateCSRFToken();
                     &middot; <a href="dashboard.php" style="color: #60a5fa; text-decoration: none; font-weight: 600;">Clear all filters</a>
                   <?php endif; ?>
                 </div>
-                <?php if ($accountsTotalPages > 1): ?>
+                <?php if ($matchingAccounts > 0): ?>
                   <div class="pagination-controls">
-                    <!-- Jump straight to any page -->
+                    <!-- How many rows to show on each page -->
                     <label class="page-jump">
-                      <span>Page</span>
-                      <select onchange="window.location.href = this.value" aria-label="Go to page">
-                        <?php for ($p = 1; $p <= $accountsTotalPages; $p++): ?>
-                          <option value="<?php echo htmlspecialchars(accountsPageUrl($p, $accountSearch, $accountFilter)); ?>" <?php echo $accountsPage === $p ? 'selected' : ''; ?>><?php echo $p; ?></option>
-                        <?php endfor; ?>
+                      <span>Rows</span>
+                      <select onchange="window.location.href = this.value" aria-label="Rows per page">
+                        <?php $keepRows = $accountsPerPage; foreach ($accountsRowsChoices as $n): $accountsPerPage = $n; ?>
+                          <option value="<?php echo htmlspecialchars(accountsPageUrl(1, $accountSearch, $accountFilter)); ?>" <?php echo $keepRows === $n ? 'selected' : ''; ?>><?php echo $n; ?></option>
+                        <?php endforeach; $accountsPerPage = $keepRows; ?>
                       </select>
-                      <span>of <?php echo $accountsTotalPages; ?></span>
+                      <span>per page</span>
                     </label>
                     <a href="<?php echo htmlspecialchars(accountsPageUrl($accountsPage - 1, $accountSearch, $accountFilter)); ?>" class="page-link-btn <?php echo $accountsPage <= 1 ? 'disabled' : ''; ?>" title="Previous Page">
                       <i class="fas fa-chevron-left"></i>
@@ -889,10 +890,10 @@ $csrfToken = Security::generateCSRFToken();
             <input type="hidden" id="edit-id-number">
             <div class="form-grid">
               <div class="form-field"><label>Username <span class="required-mark" aria-hidden="true">*</span></label><input type="text" id="edit-username" required></div>
-              <div class="form-field"><label>First Name <span class="required-mark" aria-hidden="true">*</span></label><input type="text" id="edit-firstname" required></div>
+              <div class="form-field"><label>First Name</label><input type="text" id="edit-firstname"></div>
               <div class="form-field"><label>Middle Name</label><input type="text" id="edit-middlename"></div>
-              <div class="form-field"><label>Last Name <span class="required-mark" aria-hidden="true">*</span></label><input type="text" id="edit-lastname" required></div>
-              <div class="form-field"><label>Email <span class="required-mark" aria-hidden="true">*</span></label><input type="email" id="edit-email" required></div>
+              <div class="form-field"><label>Last Name</label><input type="text" id="edit-lastname"></div>
+              <div class="form-field"><label>Email</label><input type="email" id="edit-email"></div>
               <div class="form-field"><label>Birthdate</label><input type="date" id="edit-birthdate"></div>
               <div class="form-field">
                 <label>Sex</label>

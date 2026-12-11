@@ -577,6 +577,8 @@ function buildAdminReqUrl($paramsToMerge = []) {
                 </tbody>
               </table>
             </div>
+            <!-- Filled by admin.js: 5 requests per page -->
+            <div class="logs-pagination-wrapper" id="deletion-pagination" hidden></div>
           </div>
         </div>
 

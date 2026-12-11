@@ -125,6 +125,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = "Invalid security question selected";
       } elseif ($q1 === $q2 || $q1 === $q3 || $q2 === $q3) {
         $errors[] = "Please select 3 different security questions";
+      } elseif (min(mb_strlen($a1), mb_strlen($a2), mb_strlen($a3)) < 2 || max(mb_strlen($a1), mb_strlen($a2), mb_strlen($a3)) > 100) {
+        $errors[] = "Each security answer must be 2 to 100 characters";
       }
 
       if (empty($errors)) {
@@ -266,7 +268,7 @@ $csrf_token = Security::generateCSRFToken();
 
     <?php if ($currentStep === 1): ?>
       <!-- STEP 1: Forced Password Change -->
-      <form method="POST" action="">
+      <form method="POST" data-live-rules action="">
         <input type="hidden" name="csrf_token" value="<?php echo $csrf_token; ?>">
         <input type="hidden" name="form_step" value="1">
 
@@ -297,7 +299,7 @@ $csrf_token = Security::generateCSRFToken();
     <?php elseif ($currentStep === 3): ?>
       <!-- STEP 3: Personal info and address (accounts made by a Super Admin) -->
       <?php $old = fn($k, $d = '') => htmlspecialchars($_POST[$k] ?? $d); ?>
-      <form method="POST" action="" class="profile-setup-form">
+      <form method="POST" data-live-rules action="" class="profile-setup-form">
         <input type="hidden" name="csrf_token" value="<?php echo $csrf_token; ?>">
         <input type="hidden" name="form_step" value="3">
         <input type="hidden" name="country" value="Philippines">
@@ -371,7 +373,7 @@ $csrf_token = Security::generateCSRFToken();
       </form>
     <?php else: ?>
       <!-- STEP 2: Security Questions Setup -->
-      <form method="POST" action="">
+      <form method="POST" data-live-rules action="">
         <input type="hidden" name="csrf_token" value="<?php echo $csrf_token; ?>">
         <input type="hidden" name="form_step" value="2">
 
@@ -388,7 +390,7 @@ $csrf_token = Security::generateCSRFToken();
 
             <div class="input-with-icon">
               <i class="fas fa-key input-icon"></i>
-              <input type="password" name="security_answer<?php echo $i; ?>" id="security_answer<?php echo $i; ?>" class="form-input" placeholder="Enter your answer" required>
+              <input type="password" name="security_answer<?php echo $i; ?>" id="security_answer<?php echo $i; ?>" class="form-input" placeholder="Enter your answer" minlength="2" maxlength="100" required>
               <span class="password-toggle" onclick="togglePassword('security_answer<?php echo $i; ?>')">
                 <i class="fas fa-eye" id="security_answer<?php echo $i; ?>-icon"></i>
               </span>
@@ -446,6 +448,7 @@ $csrf_token = Security::generateCSRFToken();
   <footer style="margin-top:40px;padding:16px 0;text-align:center;color:#9ca3af;font-family:'Plus Jakarta Sans', sans-serif;border-top:1px solid #2d3748;">
     &copy; <?php echo date('Y'); ?> BoardingHub. All rights reserved.
   </footer>
+  <script src="../js/live_rules.js?v=<?php echo filemtime(__DIR__ . '/../js/live_rules.js'); ?>"></script>
 </body>
 
 </html>

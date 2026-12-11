@@ -258,11 +258,13 @@ $csrf_token = Security::generateCSRFToken();
                 <span id="countdown" style="display: none;">Please wait <span id="timer">0</span>s</span>
             </button>
 
+            <?php if ($showForgotPassword): ?>
             <div class="forgot-password" style="margin-top: 15px; text-align: center;">
                 <a href="forgot-password.php" id="forgot-password-link" style="color: #60a5fa; font-size: 13.5px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
                     <i class="fas fa-key"></i> Forgot Password?
                 </a>
             </div>
+            <?php endif; ?>
 
             <div class="register-link" style="margin-top: 15px; text-align: center;">
                 <p>Don't have an account? <a href="register.php" id="register-link" style="color: #60a5fa; font-weight: 600;">Register here</a></p>

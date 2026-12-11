@@ -85,6 +85,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = "Invalid security question selected";
         } elseif (count(array_unique($chosenQuestions)) !== 3) {
             $errors[] = "Please select 3 different security questions";
+        } elseif (min(mb_strlen($security_answer1), mb_strlen($security_answer2), mb_strlen($security_answer3)) < 2 || max(mb_strlen($security_answer1), mb_strlen($security_answer2), mb_strlen($security_answer3)) > 100) {
+            $errors[] = "Each security answer must be 2 to 100 characters";
         }
 
         if (empty($errors)) {
@@ -345,7 +347,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
             </div>
         <?php endif; ?>
 
-        <form id="register-form" method="POST" action="">
+        <form id="register-form" method="POST" data-live-rules action="">
             <input type="hidden" name="csrf_token" value="<?php echo $csrf_token; ?>">
 
             <!-- Step 1: Personal Information -->
@@ -650,7 +652,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                                 <label class="form-label">Your Answer <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-key input-icon"></i>
-                                    <input type="password" name="security_answer1" id="security_answer1" class="form-input" placeholder="Enter your answer" required value="<?php echo isset($_POST['security_answer1']) ? htmlspecialchars($_POST['security_answer1']) : ''; ?>">
+                                    <input type="password" name="security_answer1" id="security_answer1" class="form-input" minlength="2" maxlength="100" placeholder="Enter your answer" required value="<?php echo isset($_POST['security_answer1']) ? htmlspecialchars($_POST['security_answer1']) : ''; ?>">
                                     <span class="password-toggle" onclick="togglePassword('security_answer1')">
                                         <i class="fas fa-eye" id="security_answer1-icon"></i>
                                     </span>
@@ -677,7 +679,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                                 <label class="form-label">Your Answer <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-key input-icon"></i>
-                                    <input type="password" name="security_answer2" id="security_answer2" class="form-input" placeholder="Enter your answer" required value="<?php echo isset($_POST['security_answer2']) ? htmlspecialchars($_POST['security_answer2']) : ''; ?>">
+                                    <input type="password" name="security_answer2" id="security_answer2" class="form-input" minlength="2" maxlength="100" placeholder="Enter your answer" required value="<?php echo isset($_POST['security_answer2']) ? htmlspecialchars($_POST['security_answer2']) : ''; ?>">
                                     <span class="password-toggle" onclick="togglePassword('security_answer2')">
                                         <i class="fas fa-eye" id="security_answer2-icon"></i>
                                     </span>
@@ -704,7 +706,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
                                 <label class="form-label">Your Answer <span class="required-mark" aria-hidden="true">*</span></label>
                                 <div class="input-with-icon">
                                     <i class="fas fa-key input-icon"></i>
-                                    <input type="password" name="security_answer3" id="security_answer3" class="form-input" placeholder="Enter your answer" required value="<?php echo isset($_POST['security_answer3']) ? htmlspecialchars($_POST['security_answer3']) : ''; ?>">
+                                    <input type="password" name="security_answer3" id="security_answer3" class="form-input" minlength="2" maxlength="100" placeholder="Enter your answer" required value="<?php echo isset($_POST['security_answer3']) ? htmlspecialchars($_POST['security_answer3']) : ''; ?>">
                                     <span class="password-toggle" onclick="togglePassword('security_answer3')">
                                         <i class="fas fa-eye" id="security_answer3-icon"></i>
                                     </span>
@@ -756,6 +758,7 @@ $birthdate_max = date('Y-m-d', strtotime('-18 years'));
     <footer style="margin-top:40px;padding:16px 0;text-align:center;color:#94a3b8;font-family:'Plus Jakarta Sans',sans-serif;border-top:1px solid rgba(255,255,255,0.1);">
         &copy; <?php echo date('Y'); ?> BoardingHub. All rights reserved.
     </footer>
+  <script src="../js/live_rules.js?v=<?php echo filemtime(__DIR__ . '/../js/live_rules.js'); ?>"></script>
 </body>
 
 </html>

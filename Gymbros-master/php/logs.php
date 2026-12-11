@@ -60,7 +60,9 @@ if (!empty($filterRole)) {
 }
 
 // --- Pagination Setup ---
-$limit = 6; // records per page on both log tabs
+// Rows per page on both log tabs: picked from the Rows dropdown, 6 by default
+$rowsChoices = [5, 6, 10, 20, 50];
+$limit = in_array((int)($_GET['rows'] ?? 0), $rowsChoices, true) ? (int)$_GET['rows'] : 6;
 $page = isset($_GET['page']) && is_numeric($_GET['page']) && $_GET['page'] > 0 ? (int)$_GET['page'] : 1;
 
 // --- Total Counts for Stats Header ---
@@ -711,6 +713,7 @@ function getCategoryBadge($cat) {
 
           <!-- FILTER BAR -->
           <form method="GET" action="logs.php" class="logs-filter-card">
+            <?php if (isset($_GET['rows'])): ?><input type="hidden" name="rows" value="<?php echo $limit; ?>"><?php endif; ?>
             <input type="hidden" name="tab" value="<?php echo htmlspecialchars($activeTab); ?>">
             <div class="logs-filter-grid">
               <!-- Search Keyword -->
@@ -960,21 +963,21 @@ function getCategoryBadge($cat) {
           <?php endif; ?>
 
           <!-- PAGINATION -->
-          <?php if ($totalPages > 1): ?>
+          <?php if ($totalRecords > 0): ?>
             <div class="logs-pagination-wrapper">
               <div class="pagination-info">
                 Showing <strong><?php echo $totalRecords > 0 ? $offset + 1 : 0; ?></strong> to <strong><?php echo min($offset + $limit, $totalRecords); ?></strong> of <strong><?php echo number_format($totalRecords); ?></strong> records
               </div>
               <div class="pagination-controls">
-                <!-- Jump straight to any page -->
+                <!-- How many rows to show on each page -->
                 <label class="page-jump">
-                  <span>Page</span>
-                  <select onchange="window.location.href = this.value" aria-label="Go to page">
-                    <?php for ($p = 1; $p <= $totalPages; $p++): ?>
-                      <option value="<?php echo htmlspecialchars(buildQueryUrl(['page' => $p])); ?>" <?php echo $page === $p ? 'selected' : ''; ?>><?php echo $p; ?></option>
-                    <?php endfor; ?>
+                  <span>Rows</span>
+                  <select onchange="window.location.href = this.value" aria-label="Rows per page">
+                    <?php foreach ($rowsChoices as $n): ?>
+                      <option value="<?php echo htmlspecialchars(buildQueryUrl(['rows' => $n, 'page' => null])); ?>" <?php echo $limit === $n ? 'selected' : ''; ?>><?php echo $n; ?></option>
+                    <?php endforeach; ?>
                   </select>
-                  <span>of <?php echo $totalPages; ?></span>
+                  <span>per page</span>
                 </label>
                 <!-- Previous Button -->
                 <a href="<?php echo buildQueryUrl(['page' => $page - 1]); ?>" class="page-link-btn <?php echo $page <= 1 ? 'disabled' : ''; ?>" title="Previous Page">

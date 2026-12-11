@@ -271,16 +271,74 @@ function initDeleteRequestsFilter() {
 
             const matchesStatus = !status || reqStatus === status;
 
-            if (matchesSearch && matchesStatus) {
-                row.style.display = '';
-            } else {
-                row.style.display = 'none';
-            }
+            row.dataset.match = (matchesSearch && matchesStatus) ? '1' : '0';
+        });
+        delPage = 1;
+        renderDeletePage();
+    }
+
+    // 5 requests per page, using the same pagination look as the logs page
+    let PER_PAGE = 5;
+    let delPage = 1;
+    const pager = document.getElementById('deletion-pagination');
+
+    function renderDeletePage() {
+        const rows = [...document.querySelectorAll('#deletion-requests-table-body tr[data-reqid]')];
+        const matched = rows.filter(r => r.dataset.match !== '0');
+        const total = matched.length;
+        const pages = Math.max(1, Math.ceil(total / PER_PAGE));
+        delPage = Math.min(Math.max(1, delPage), pages);
+        const start = (delPage - 1) * PER_PAGE;
+
+        rows.forEach(r => { r.style.display = 'none'; });
+        matched.slice(start, start + PER_PAGE).forEach(r => { r.style.display = ''; });
+
+        if (!pager) return;
+        if (rows.length === 0) { pager.hidden = true; return; }
+        pager.hidden = false;
+
+        const btn = (label, page, extra = '', title = '') =>
+            `<button type="button" class="page-link-btn ${extra}" data-page="${page}" ${title ? `title="${title}"` : ''} ${extra.includes('disabled') ? 'disabled' : ''}>${label}</button>`;
+        const dots = '<span style="color: #64748b; padding: 0 4px;">...</span>';
+
+        let nums = '';
+        const from = Math.max(1, delPage - 2), to = Math.min(pages, delPage + 2);
+        if (from > 1) { nums += btn(1, 1); if (from > 2) nums += dots; }
+        for (let p = from; p <= to; p++) nums += btn(p, p, p === delPage ? 'active' : '');
+        if (to < pages) { if (to < pages - 1) nums += dots; nums += btn(pages, pages); }
+
+        const options = [5, 10, 20, 50].map(n => `<option value="${n}" ${n === PER_PAGE ? 'selected' : ''}>${n}</option>`).join('');
+
+        pager.innerHTML = `
+            <div class="pagination-info">
+                Showing <strong>${total ? start + 1 : 0}</strong> to <strong>${Math.min(start + PER_PAGE, total)}</strong> of <strong>${total}</strong> records
+            </div>
+            <div class="pagination-controls">
+                <label class="page-jump"><span>Rows</span>
+                    <select aria-label="Rows per page" data-role="rows">${options}</select>
+                    <span>per page</span>
+                </label>
+                ${btn('<i class="fas fa-chevron-left"></i>', delPage - 1, delPage <= 1 ? 'disabled' : '', 'Previous Page')}
+                ${nums}
+                ${btn('<i class="fas fa-chevron-right"></i>', delPage + 1, delPage >= pages ? 'disabled' : '', 'Next Page')}
+            </div>`;
+    }
+
+    if (pager) {
+        pager.addEventListener('click', e => {
+            const b = e.target.closest('button[data-page]');
+            if (!b || b.disabled) return;
+            delPage = Number(b.dataset.page);
+            renderDeletePage();
+        });
+        pager.addEventListener('change', e => {
+            if (e.target.matches('select[data-role="rows"]')) { PER_PAGE = Number(e.target.value); delPage = 1; renderDeletePage(); }
         });
     }
 
     if (searchInput) searchInput.addEventListener('input', filterDeleteTable);
     if (statusFilter) statusFilter.addEventListener('change', filterDeleteTable);
+    renderDeletePage();
 }
 
 // Modal Controllers
@@ -345,6 +403,19 @@ async function updateUserStatus(userId, status) {
     if (status === 'blocked') {
         password = await askPasswordForBlock(userId);
         if (password === null) return;
+    } else if (status === 'approved') {
+        password = await askForSuperAdminPassword(
+            'Confirm approving this account',
+            `Enter your password to approve account ${userId}. The user will be able to sign in.`,
+            'Confirm & Approve',
+            'fa-check-circle',
+            'info'
+        );
+        if (password === null) return;
+        if (password === '') {
+            showToast('Please enter your password to approve the account.', 'error');
+            return;
+        }
     }
 
     fetch(getAdminApiUrl(), {
@@ -619,6 +690,7 @@ function openEditUserModal(userId) {
             const u = data.user;
             document.getElementById('edit-id-number').value = u.id_number;
             document.getElementById('edit-username').value = u.username;
+            clearEditFieldMarks();
             document.getElementById('edit-firstname').value = u.first_name;
             document.getElementById('edit-middlename').value = u.middle_name || '';
             document.getElementById('edit-lastname').value = u.last_name;
@@ -670,6 +742,7 @@ function openEditUserModal(userId) {
 
 async function submitEditUserForm(e) {
     e.preventDefault();
+    if (!validateEditForm()) return;
 
     const editingId = document.getElementById('edit-id-number').value;
     const currentUserIdEl = document.getElementById('current-user-id');
@@ -1467,17 +1540,23 @@ async function processDeleteRequest(decision) {
     const csrfToken = document.getElementById('csrf_token_val').value;
     const requestId = document.getElementById('review-req-id').value;
 
-    let password = '';
-    if (decision === 'approve') {
-        password = await askForSuperAdminPassword(
+    const isApprove = decision === 'approve';
+    const password = isApprove
+        ? await askForSuperAdminPassword(
             'Confirm permanent deletion',
             'Enter your Super Admin password to delete this account. This cannot be undone.'
+        )
+        : await askForSuperAdminPassword(
+            'Confirm rejection',
+            'Enter your Super Admin password to reject this deletion request. The account will be kept.',
+            'Confirm & Reject',
+            'fa-times-circle',
+            'warning'
         );
-        if (password === null) return;
-        if (password === '') {
-            showToast('Please enter your password to delete the account.', 'error');
-            return;
-        }
+    if (password === null) return;
+    if (password === '') {
+        showToast(isApprove ? 'Please enter your password to delete the account.' : 'Please enter your password to reject the request.', 'error');
+        return;
     }
 
     fetch(getAdminApiUrl(), {
@@ -1797,3 +1876,85 @@ async function submitCreateAccountForm(e) {
         }
     });
 }
+
+// Accounts table Actions dropdown: place the popover under its button and close it after a choice
+document.addEventListener('toggle', e => {
+    const menu = e.target;
+    if (!(menu instanceof HTMLElement) || !menu.classList.contains('actions-menu')) return;
+    const trigger = document.querySelector(`[popovertarget="${menu.id}"]`);
+    if (!trigger) return;
+    const open = e.newState === 'open';
+    trigger.classList.toggle('is-open', open);
+    trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (!open) return;
+    const r = trigger.getBoundingClientRect();
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+    const below = r.bottom + 6;
+    const top = below + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 6) : below;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+}, true);
+document.addEventListener('click', e => {
+    const item = e.target.closest('.actions-menu .actions-item');
+    if (item) item.closest('.actions-menu').hidePopover();
+});
+window.addEventListener('scroll', () => {
+    document.querySelectorAll('.actions-menu:popover-open').forEach(m => m.hidePopover());
+}, true);
+
+// Edit User modal: live checks that mirror the server rules in update_user_info
+const addressErrors = v => /[<>{}[\]$%^&*()+|~=`]/.test(v) ? ['Special characters like ( ) $ % * are not allowed'] : [];
+const EDIT_USER_RULES = {
+    'edit-username':   { label: 'Username', required: true, check: usernameErrors },
+    'edit-firstname':  { label: 'First Name', check: nameErrors },
+    'edit-middlename': { label: 'Middle Name', check: nameErrors },
+    'edit-lastname':   { label: 'Last Name', check: nameErrors },
+    'edit-email':      { label: 'Email', check: emailErrors },
+    'edit-birthdate':  { label: 'Birthdate', check: birthdateErrors },
+    'edit-purok':      { label: 'Purok / Street', check: addressErrors },
+    'edit-barangay':   { label: 'Barangay', check: addressErrors },
+    'edit-city':       { label: 'City / Municipality', check: addressErrors },
+    'edit-province':   { label: 'Province', check: addressErrors },
+    'edit-zip':        { label: 'Zip Code', check: v => !/^\d+$/.test(v.trim()) ? ['Numbers only'] : (v.trim().length < 4 || v.trim().length > 10 ? ['Must be 4-10 digits'] : []) }
+};
+
+function validateEditField(id) {
+    const saved = CREATE_ACCOUNT_RULES[id];
+    CREATE_ACCOUNT_RULES[id] = EDIT_USER_RULES[id];
+    try { return validateCreateField(id); } finally {
+        if (saved) CREATE_ACCOUNT_RULES[id] = saved; else delete CREATE_ACCOUNT_RULES[id];
+    }
+}
+
+function validateEditForm() {
+    let firstBad = null;
+    Object.keys(EDIT_USER_RULES).forEach(id => {
+        if (!validateEditField(id) && !firstBad) firstBad = document.getElementById(id);
+    });
+    if (firstBad) {
+        firstBad.focus();
+        showToast('Please fix the highlighted fields before saving.', 'error');
+        return false;
+    }
+    return true;
+}
+
+function clearEditFieldMarks() {
+    Object.keys(EDIT_USER_RULES).forEach(id => {
+        const input = document.getElementById(id);
+        if (!input) return;
+        input.classList.remove('is-invalid', 'is-valid');
+        const msg = input.closest('.form-field')?.querySelector('.field-error-msg');
+        if (msg) msg.style.display = 'none';
+    });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    Object.keys(EDIT_USER_RULES).forEach(id => {
+        const input = document.getElementById(id);
+        if (!input) return;
+        input.addEventListener('input', () => validateEditField(id));
+        input.addEventListener('blur', () => validateEditField(id));
+    });
+});
